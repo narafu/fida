@@ -49,7 +49,7 @@ playwright-server/    ← Node.js 사이드카 (Java로 이식 금지)
 - DB 없음 (JPA/DataSource 추가 금지), HTTP는 RestTemplate 전용 (WebClient 금지)
 - 스케줄 화~토 07:00 KST (`cron = "0 0 7 * * TUE-SAT"`, 변경 금지). 정식 실행 경로는 OCI 상시 서버의 `FandingScheduler`
 - KISTA 전송 실패는 파이프라인 실패가 아니다 (별도 실패 알림)
-- Gemini 모델 `gemini-2.5-flash-lite` 고정
+- Gemini 모델 `gemini-3.8-flash` (2026-12-13 보관 이미지 21건 재생 비교로 선택, `fable-review/findings/06`). 바꾸려면 같은 재생 비교를 다시 돌린 뒤
 - Google Sheets 셀 범위 고정: `A1, C2:D4, C5:D7, A8, C8, D8`. **A8 = "현사이클 시작"**(`current_cycle_start`) — "잔금"과 혼동 금지
 - springdoc 2.7.0+ 유지 — 2.6.x는 Spring Framework 6.2와 `NoSuchMethodError: ControllerAdviceBean` 충돌
 - Lombok `@Value` 설정 필드는 **non-final** — `final`+`@Value`는 CI에서 `No qualifying bean of type 'String'`. 테스트에서는 `ReflectionTestUtils.setField`로 값 주입

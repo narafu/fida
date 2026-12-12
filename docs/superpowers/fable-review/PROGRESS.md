@@ -16,7 +16,7 @@
 
 ## 결정 대기
 
-- 모델 고정 해제 (`03` 태스크 5 전제)
+- ~~모델 고정 해제 (`03` 태스크 5 전제)~~ — 2026-12-13 해제. 재생 비교 결과에 따라 `gemini-3.8-flash`로 교체(브랜치 `feat/ocr-gemini-3.8-flash`)
 - ~~Gemini 유료 키 전환~~ — 사용자 전환·선불 충전 (2026-12-13). `03` 태스크 6 quota 추적 제거 반영(chore/remove-gemini-quota). 서버의 `GEMINI_QUOTA_USAGE_PATH`(kista-infra `secrets/fida.env`)와 `.fida-state/gemini-quota-usage.json`은 배포 뒤 지워도 된다
 
 `04` 삭제 후보는 2026-11-12에 승인됐다. 조건부 항목인 `AGENTS.md`는 유지한다.
@@ -39,5 +39,5 @@
 4. ~~`04` 태스크 1~4·6~~ — 완료 (2026-11-15). 루트 `CLAUDE.md` 58줄, 환경변수 기준은 `.env.example`, 승인된 삭제 후보 삭제(`AGENTS.md` 유지), 메모리 3건 삭제
    - `04` 태스크 5: infra 이전이 1~2주 안이라 워크플로 수정은 건너뜀(reconcile.sh가 맡음). 2026-11-15 서버 수동 정리로 실행 중(67b8840)·직전(3562d4a) 이미지만 남기고 fida 태그 42개 삭제. `docker images | grep -c fida` = 4, 디스크 31G에서 8.2G로. 이전이 늦어지면 같은 정리를 다시 한다
 5. ~~`03` 태스크 1~~ — 완료 (2026-11-15). 최근 게시글 5건 모두 본문 이미지 3장, `table` 0개, 텍스트는 전날 체결 요약뿐이라 DOM 대체 불가(`findings/05-post-format.md`)
-6. `03` 태스크 4 이후는 회귀 자료 20건 이후(약 4주)
+6. ~~`03` 태스크 4~~ — 완료 (2026-12-13). 보관 이미지 21건(11-17~12-12) 재생 비교, 엇갈린 5건은 이미지로 확인. 현행 프롬프트 + `gemini-3.8-flash`가 21/21(현행 flash-lite 20/21) → 모델만 교체. 결과는 `findings/06-ocr-replay.md`, 도구는 `OcrReplayRunner`(둘 다 브랜치 `feat/ocr-replay`). `03` 태스크 5: 후보 `feat/ocr-row-only-schema`는 머지 안 함, 현행 프롬프트 유지(flash-lite에서 17/21, 3.8-flash에서는 현행과 차이 없음)
    - 2026-11-15 전제 확인: 구 서버 `/opt/fida/.fida-state/ocr-archive/` 없음, 날짜 폴더 0개. infra 이전 뒤에는 kista-server 쪽 보관 경로에서 센다

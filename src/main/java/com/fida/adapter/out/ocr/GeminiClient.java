@@ -27,8 +27,9 @@ import java.util.Map;
 @RequiredArgsConstructor
 class GeminiClient {
 
+    // 2026-12-13 재생 비교(findings/06)에서 현행 프롬프트로 21건을 모두 맞힌 모델. flash-lite는 20건
     private static final String ENDPOINT =
-            "https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash-lite:generateContent";
+            "https://generativelanguage.googleapis.com/v1beta/models/gemini-3.8-flash:generateContent";
 
     static final String PROMPT = """
             이 이미지는 주식 매매표입니다. 아래 JSON 형식으로만 응답하세요. <> 안은 값의 타입 설명이며, 값이 없으면 null:
@@ -163,7 +164,14 @@ class GeminiClient {
         if (candidate.content() == null || candidate.content().parts() == null || candidate.content().parts().isEmpty()) {
             return null;
         }
-        return candidate.content().parts().get(0).text();
+        // 생각(thought) 파트는 빼고 나머지 텍스트를 잇는다 — 생각 모델은 응답 텍스트를 여러 파트로 나눌 수 있다
+        StringBuilder text = new StringBuilder();
+        for (Part part : candidate.content().parts()) {
+            if (!Boolean.TRUE.equals(part.thought()) && part.text() != null) {
+                text.append(part.text());
+            }
+        }
+        return text.toString();
     }
 
     // ── Gemini API 응답 DTO ─────────────────────────────────────────
@@ -177,5 +185,5 @@ class GeminiClient {
     record Content(List<Part> parts) {}
 
     @JsonIgnoreProperties(ignoreUnknown = true)
-    record Part(String text) {}
+    record Part(String text, Boolean thought) {}
 }

@@ -38,7 +38,7 @@ class GeminiVisionAdapterTest {
 
     private static final String API_KEY = "test-key";
     private static final String GEMINI_ENDPOINT =
-            "https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash-lite:generateContent";
+            "https://generativelanguage.googleapis.com/v1beta/models/gemini-3.8-flash:generateContent";
 
     private static final ObjectMapper OBJECT_MAPPER = new ObjectMapper(); // 픽스처 → 응답 봉투 직렬화
 
@@ -97,6 +97,25 @@ class GeminiVisionAdapterTest {
         } catch (JsonProcessingException e) {
             throw new IllegalStateException(e);
         }
+    }
+
+    @Test
+    @DisplayName("생각 파트는 빼고 여러 텍스트 파트를 이어 파싱한다")
+    void analyze_skips_thought_parts_and_joins_text_parts() throws JsonProcessingException {
+        String json = OcrFixtures.load("fenced-empty");
+        int mid = json.length() / 2;
+        String geminiJson = OBJECT_MAPPER.writeValueAsString(Map.of("candidates", List.of(
+                Map.of("content", Map.of("parts", List.of(
+                        Map.of("text", "표를 읽는 중", "thought", true),
+                        Map.of("text", json.substring(0, mid)),
+                        Map.of("text", json.substring(mid))))))));
+        mockServer.expect(requestTo(GEMINI_ENDPOINT))
+                .andRespond(withSuccess(geminiJson, MediaType.APPLICATION_JSON));
+
+        ParsedOrder result = adapter.analyze(List.of(new byte[]{1}));
+
+        assertThat(result.buyOrders()).isEmpty();
+        assertThat(result.holdings()).isZero();
     }
 
     @Test
