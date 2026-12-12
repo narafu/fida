@@ -36,7 +36,16 @@ services:
       FANDING_PASSWORD: ${FANDING_PASSWORD}
     networks:
       - browser_net  # fida와만 통한다 — Fanding 스크래핑 egress가 필요해 internal 아님
-    mem_limit: 2048m   # Chromium 피크 ~1.2GiB 실측. 2g 아래 금지(2026-10-31 1536m에서 OOM)
+    mem_limit: 2048m   # Chromium 피크 ~1.2GiB 실측. 2g 아래 금지(2026-10-31 1536m에서 OOM). /tmp tmpfs 사용량도 이 한도에 들어간다
+    # 하드닝(fable-review 04 태스크 8b) — Chromium은 이미 --no-sandbox라 커널 권한이 필요 없다
+    cap_drop: [ALL]
+    security_opt:
+      - no-new-privileges:true
+    read_only: true
+    tmpfs:
+      # 쓰기는 /tmp뿐이다: puppeteer 임시 프로필(종료 시 삭제)과 --disable-dev-shm-usage가 /dev/shm 대신 쓰는 공유 메모리.
+      # /home/node에는 tmpfs를 주지 않는다 — root 소유로 마운트돼 puppeteer 설정 탐색이 EACCES로 죽는다(2026-12-13 실측)
+      - /tmp:size=512m,mode=1777
     healthcheck:
       test: ["CMD", "node", "-e", "require('http').get('http://localhost:3000/health', r => process.exit(r.statusCode === 200 ? 0 : 1)).on('error', () => process.exit(1))"]
       interval: 30s
