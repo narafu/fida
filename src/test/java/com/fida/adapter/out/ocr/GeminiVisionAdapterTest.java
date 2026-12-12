@@ -15,7 +15,6 @@ import org.springframework.test.web.client.MockRestServiceServer;
 import org.springframework.web.client.RestTemplate;
 
 import java.math.BigDecimal;
-import java.nio.file.Path;
 import java.util.List;
 import java.util.Map;
 
@@ -53,9 +52,7 @@ class GeminiVisionAdapterTest {
         restTemplate = new RestTemplate();
         mockServer = MockRestServiceServer.createServer(restTemplate);
         notifyPort = mock(NotifyPort.class);
-        GeminiClient client = new GeminiClient(restTemplate, notifyPort,
-                new GeminiQuotaTracker(Path.of(System.getProperty("java.io.tmpdir"),
-                        "fida-gemini-quota-test-" + System.nanoTime() + ".json"), 20, java.time.LocalDate::now));
+        GeminiClient client = new GeminiClient(restTemplate, notifyPort);
         ReflectionTestUtils.setField(client, "apiKey", API_KEY);
         adapter = new GeminiVisionAdapter(client, notifyPort, mock(OcrArchive.class));
         ReflectionTestUtils.setField(adapter, "retryDelayMs", 0L); // 테스트에서 대기 시간 제거
@@ -151,7 +148,7 @@ class GeminiVisionAdapterTest {
     }
 
     @Test
-    @DisplayName("429 할당량 초과는 통신 오류가 아니라 일일한도 초과로 분류한다")
+    @DisplayName("429 할당량 초과는 통신 오류가 아니라 한도 초과로 분류한다")
     void analyze_classifies_429_quota_exceeded() {
         String quotaExceededBody = """
                 {
@@ -169,7 +166,7 @@ class GeminiVisionAdapterTest {
 
         assertThatThrownBy(() -> adapter.analyze(List.of(new byte[]{1})))
                 .isInstanceOf(OcrException.class)
-                .hasMessageContaining("일일한도 초과")
+                .hasMessageContaining("한도 초과 (429)")
                 .hasMessageNotContaining("통신 오류");
 
         mockServer.verify();

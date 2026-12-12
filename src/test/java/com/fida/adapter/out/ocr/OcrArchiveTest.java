@@ -79,8 +79,7 @@ class OcrArchiveTest {
         RestTemplate restTemplate = new RestTemplate();
         MockRestServiceServer server = MockRestServiceServer.createServer(restTemplate);
         NotifyPort notifyPort = mock(NotifyPort.class);
-        GeminiClient client = new GeminiClient(restTemplate, notifyPort,
-                new GeminiQuotaTracker(tmp.resolve("quota.json"), 20, LocalDate::now));
+        GeminiClient client = new GeminiClient(restTemplate, notifyPort);
         ReflectionTestUtils.setField(client, "apiKey", "k");
         var adapter = new GeminiVisionAdapter(client, notifyPort, archiveAt(blocker.resolve("sub")));
         String body = new ObjectMapper().writeValueAsString(Map.of("candidates", List.of(

@@ -21,7 +21,4 @@ public interface NotifyPort {
 
     // OCR 파싱 결과 의심 시 경고 알림 (전송은 차단하지 않음)
     void notifyOcrWarning(String warning);
-
-    // Gemini API 일일한도 알림
-    void notifyGeminiQuota(int remaining, int limit);
 }

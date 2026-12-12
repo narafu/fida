@@ -64,11 +64,6 @@ public class TelegramAdapter implements NotifyPort {
         sendQuietly("⚠️ OCR 검증 경고\n" + warning);
     }
 
-    @Override
-    public void notifyGeminiQuota(int remaining, int limit) {
-        sendQuietly("ℹ️ Gemini 일일한도\n잔여: (" + remaining + "/" + limit + ")");
-    }
-
     // 부가 알림은 best-effort — 실패는 (마스킹된) 경고 로그만 남기고 삼킴
     private void sendQuietly(String message) {
         try {
@@ -131,7 +126,7 @@ public class TelegramAdapter implements NotifyPort {
             return "브라우저 실행 실패 (Chromium/Puppeteer)";
         }
         if (message.contains("Too Many Requests") || message.contains("RESOURCE_EXHAUSTED") || message.contains("quota")) {
-            return "Gemini 일일한도 초과";
+            return "Gemini API 한도 초과 (429)";
         }
         if (message.contains("로그인 실패")) {
             return "Fanding 로그인 실패";

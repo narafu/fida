@@ -75,12 +75,8 @@ class GeminiClient {
             - cumulative_qty: 정확히 "누적개수" 라벨 행의 값(양수 정수). "N 배수 예시" 섹션에도 누적개수가 표시되는 경우가 있으나 그 섹션은 무시. "누적개수" 라벨이 없으면 반드시 null — "누적실현수익" 등 금액 행의 숫자를 대신 쓰지 말 것
             - buy_qty: 정확히 "매수개수" 라벨 행의 값. 음수일 수 있음. 없으면 null""";
 
-    // 잔여 한도가 이 값 이하로 떨어졌을 때만 텔레그램 알림 — 매 호출마다 알리면 정상 성공을 오류로 오인하기 쉬움
-    private static final int QUOTA_WARNING_THRESHOLD = 5;
-
     private final RestTemplate restTemplate; // Gemini HTTP 호출
-    private final NotifyPort notifyPort; // 오류·한도 알림
-    private final GeminiQuotaTracker quotaTracker; // 일일 사용량 기록
+    private final NotifyPort notifyPort; // 오류 알림
     @Value("${gemini.api-key}")
     private String apiKey; // Gemini API 키
 
@@ -92,10 +88,10 @@ class GeminiClient {
         try {
             response = restTemplate.postForObject(ENDPOINT, buildEntity(images), GeminiResponse.class);
         } catch (HttpClientErrorException.TooManyRequests e) {
-            // Gemini 무료 티어 일일 요청 한도 초과 — 네트워크 장애가 아니므로 원인을 명확히 노출
-            log.warn("Gemini API 일일한도 초과 (429): {}", e.getResponseBodyAsString());
+            // 유료 키의 분당 한도·지출 한도 초과나 선불 잔액 소진 — 네트워크 장애가 아니므로 원인을 명확히 노출
+            log.warn("Gemini API 한도 초과 (429): {}", e.getResponseBodyAsString());
             notifyPort.notifyGeminiError(e);
-            throw new OcrException("Gemini API 일일한도 초과", e);
+            throw new OcrException("Gemini API 한도 초과 (429)", e);
         } catch (HttpServerErrorException e) {
             if (e.getStatusCode() == HttpStatus.SERVICE_UNAVAILABLE) {
                 throw e;
@@ -109,9 +105,6 @@ class GeminiClient {
             log.error("Gemini API 통신 오류", e);
             notifyPort.notifyGeminiError(e);
             throw new OcrException("Gemini API 통신 오류", e);
-        } finally {
-            // 성공·실패 무관하게 요청 1회로 기록 — 503이 한도에 포함되는지 불확실해 보수적으로 센다
-            recordQuota();
         }
 
         String text = extractText(response);
@@ -159,18 +152,6 @@ class GeminiClient {
             }
             log.info("Gemini 이미지 진단 [{}/{}] bytes={} header={}",
                     i + 1, images.size(), img.length, hex);
-        }
-    }
-
-    private void recordQuota() {
-        try {
-            GeminiQuotaTracker.QuotaStatus status = quotaTracker.recordRequest();
-            // 매 호출마다 알리면 정상 성공 알림을 오류로 오인하기 쉬워, 실제로 소진에 가까울 때만 알림
-            if (status.remaining() <= QUOTA_WARNING_THRESHOLD) {
-                notifyPort.notifyGeminiQuota(status.remaining(), status.limit());
-            }
-        } catch (Exception e) {
-            log.warn("Gemini 일일한도 알림 실패: {}", e.getMessage());
         }
     }
 

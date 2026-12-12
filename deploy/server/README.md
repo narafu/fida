@@ -20,7 +20,7 @@
 ├── releases/<id>/, current           ← kista-infra가 bundle 업로드
 ├── secrets/
 │   └── service-account.json          ← 서버에 파일로 직접 둔다 (멀티라인이라 .env에 못 넣음)
-└── .fida-state/                      ← 컨테이너 상태 볼륨 (Gemini quota usage, ocr-archive/)
+└── .fida-state/                      ← 컨테이너 상태 볼륨 (ocr-archive/)
 ```
 
 ## .env 내용
@@ -47,8 +47,6 @@ KISTA_URL=https://api.kista-app.com   # 리스너 배포 뒤 infra가 http://cad
 HEARTBEAT_URL=   # healthchecks.io dead-man's switch (미설정 시 핑 생략)
 
 FIDA_SCHEDULER_ENABLED=true      # 기본값이라 생략 가능이지만 명시 권장
-
-GEMINI_QUOTA_USAGE_PATH=/state/gemini-quota-usage.json
 ```
 
 healthchecks.io 체크: slug `fida-scheduler`, schedule `0 7 * * 2-6`(tz `Asia/Seoul`), grace 1시간. 성공한 스케줄 실행 직후에만 핑한다.
@@ -62,7 +60,7 @@ sudo chown 100:101 /opt/fida/secrets/service-account.json
 sudo chmod 600 /opt/fida/secrets/service-account.json
 ```
 
-`.fida-state/`(Gemini quota 사용량, OCR 보관함 `ocr-archive/`)도 동일한 이유로 소유권을 맞춰야 한다 — `mkdir -p`로 생성 시 기본 소유자(root 또는 배포 계정)가 appuser와 달라 쓰기 실패 시 예외를 삼키고 조용히 무시되므로(2026-08 사례: 8/3부터 3주간 quota 카운트가 매번 리셋됨) 최초 배포 시 반드시 확인:
+`.fida-state/`(OCR 보관함 `ocr-archive/`)도 동일한 이유로 소유권을 맞춰야 한다 — `mkdir -p`로 생성 시 기본 소유자(root 또는 배포 계정)가 appuser와 달라 쓰기 실패 시 예외를 삼키고 조용히 무시되므로(2026-08 사례: 소유권 불일치로 당시 Gemini quota 상태 파일이 3주간 매번 리셋됨) 최초 배포 시 반드시 확인:
 ```bash
 sudo mkdir -p /opt/fida/secrets /opt/fida/.fida-state
 sudo chown -R 100:101 /opt/fida/.fida-state

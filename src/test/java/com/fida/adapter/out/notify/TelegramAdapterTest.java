@@ -218,20 +218,6 @@ class TelegramAdapterTest {
     }
 
     @Test
-    @DisplayName("notifyGeminiQuota는 남은 일일한도를 (잔여/전체) 형식으로 전송한다")
-    void notifyGeminiQuota_sends_remaining_daily_limit() {
-        mockServer.expect(requestTo(API_URL))
-                .andExpect(method(HttpMethod.POST))
-                .andExpect(content().string(containsString("Gemini 일일한도")))
-                .andExpect(content().string(containsString("(19/20)")))
-                .andRespond(withSuccess("{\"ok\":true}", MediaType.APPLICATION_JSON));
-
-        adapter.notifyGeminiQuota(19, 20);
-
-        mockServer.verify();
-    }
-
-    @Test
     @DisplayName("OCR 검증 경고 메시지를 전송한다")
     void notifyOcrWarning_sends_warning_message() {
         mockServer.expect(requestTo(API_URL))
@@ -267,7 +253,6 @@ class TelegramAdapterTest {
             adapter.notifyApplicationFailure("stage", new RuntimeException("x"));
             adapter.notifyOcrWarning("경고");
             adapter.notifyGeminiError(new RuntimeException("x"));
-            adapter.notifyGeminiQuota(1, 20);
         }).doesNotThrowAnyException();
     }
 }
