@@ -59,7 +59,7 @@ class OcrReplayRunner {
     private static final List<String> FIELDS =
             List.of("buy", "sell", "currentCycleStart", "realizedPnl", "avgPrice", "holdings");
 
-    // 프롬프트·응답 형식 3종: 현행 프롬프트, 현행 프롬프트+responseSchema, 행 전용 프롬프트+responseSchema
+    // 프롬프트·응답 형식 3종: 현행 프롬프트, 현행 프롬프트+responseJsonSchema, 행 전용 프롬프트+responseJsonSchema(태스크 5 후보)
     enum Mode { CURRENT, SCHEMA, ROWS }
 
     // 비교 조합 하나 — id는 캐시 파일 이름과 보고서 열 이름
@@ -91,33 +91,166 @@ class OcrReplayRunner {
         }
     }
 
+    // 행 전용 프롬프트·스키마는 03 태스크 5 후보(feat/ocr-row-only-schema ddd0d47) GeminiClient 원문 그대로 — 머지될 요청과 같은 것을 비교한다
     static final String ROWS_PROMPT = """
-            이 이미지는 주식 매매표입니다. 이미지에 보이는 라벨과 값을 보이는 그대로 옮겨 적으세요. 어떤 값을 쓸지 고르거나 계산하지 마세요.
+            이 이미지는 주식 매매표입니다. 이미지에 보이는 라벨과 값을 그대로 옮겨 적으세요. 어떤 값을 쓸지는 받는 쪽에서 라벨로 고릅니다.
 
             [공통 원칙]
-            - 매매표 레이아웃은 날짜마다 달라질 수 있음. 화면 위치가 아니라 라벨 텍스트를 보고 옮길 것
-            - label은 이미지의 라벨 글자를 보이는 그대로(공백·달러기호 포함) 옮김
-            - value는 달러기호($)·콤마(,)를 제거한 숫자, 소수점 유지. "%" 비율도 숫자만. 값이 비었거나 "-"이면 null. 0.00이어도 생략하지 말고 0
-            - 이미지에 없는 라벨을 만들어 넣지 말 것
+            - 매매표 레이아웃은 날짜마다 달라질 수 있음. 화면 위치가 아니라 라벨 텍스트를 기준으로 옮길 것
+            - label은 이미지에 보이는 라벨 글자를 그대로 옮김(줄이거나 바꾸지 말 것). 이미지에 없는 행을 만들어 넣지 말 것
+            - value는 달러기호($)/콤마(,)를 뺀 숫자, 소수점 유지. 반올림·절삭 금지. 값이 비었거나 "-"이면 null
+            - 금액·비율과 개수를 섞지 말 것: "$"가 붙은 금액, "%" 비율은 quantity_rows에 넣지 말 것
+            - 라벨에 "누적"이 들어가도 "누적실현수익"·"당일실현"·"총 수익률"은 금액/비율이며 개수(누적개수)가 아님
 
-            [매수·매도 표: order_tables]
+            [order_tables: 매수·매도 표]
             - 이미지에 "Limit Vwap" 블록이 여러 개 있음. 블록마다 order_tables 원소 하나를 위에서부터 순서대로 입력
             - header: 그 블록 안 가격 열 제목 텍스트를 보이는 그대로 옮김(예: "매수가", "매도가"). 매수/매도 여부는 위치나 값 유무로 추측하지 말고 오직 이 헤더 글자로 판단
-            - rows: 그 헤더 바로 아래의 물리적 행을 위에서부터 빠짐없이 입력. 빈 행(가격·수량 모두 "-" 또는 공란)도 생략하지 말고 {"price": null, "qty": null}
-            - qty는 정수 개수를 문자열로("12"). "남은전부"/"전부"/"ALL"은 "ALL"
-            - 한 블록의 행을 다른 블록 rows에 옮기지 말 것. 종가/평단/실현수익 등 다른 표의 숫자는 절대 포함 금지
+            - rows: 그 헤더 바로 아래의 물리적 행을 위에서부터 빠짐없이 입력. 빈 행(가격·수량 모두 "-" 또는 공란)도 생략하지 말고 {"price": null, "qty": null}로 입력
+            - 한 블록의 행을 다른 블록 rows에 옮기지 말 것. 매수가 블록이 비어 있고 매도가 블록에만 값이 있으면 매수가 rows는 전부 null, 매도가 rows에 값을 넣음
+            - qty는 정수 개수. "남은전부"/"전부"/"ALL"은 "ALL". 가격이나 수량이 "-"이면 null
+            - rows에는 반드시 해당 헤더 아래 두 열(가격·개수)만 사용. 종가/평단/실현수익 등 다른 표의 숫자는 절대 포함 금지
 
-            [자금 행: capital_rows]
-            - "현사이클 시작 $"·"잔금 $"·"시즌N 시작원금"·"XXXX 시작원금 $" 등 자금 라벨 행을 표 위치와 무관하게 모두 기록
-            - 금액이 아닌 행은 제외: "현사이클 차수"(예: 31차), 맨 위 요약줄·좌측 상단의 "현사이클시작 | 7/10"(날짜)·"현사이클시작 | N/M"(분수)
-            - 시작원금 행이 없고 상단 안내문에 "원금 N 달러로 ... 시작" 문장이 있으면 {"label": "안내문 시작원금", "value": N}을 추가
+            [capital_rows: 자금 행]
+            - "현사이클 시작 $"·"잔금 $"·"XXXX 시작원금 $"/"시즌N 시작원금" 등 자금 라벨 행을 표 위치(오른쪽 상단·하단 등)와 무관하게 보이는 그대로 모두 기록. 예: [{"label":"시즌1 시작원금","value":10000.00},{"label":"현사이클 시작","value":11783.18},{"label":"잔금","value":8283.77}]
+            - "시작원금" 라벨 행이 없고 상단 안내문에 "원금 N 달러로 ... 시작" 문장이 있으면 {"label":"안내문 시작원금","value":N} 한 행을 추가
+            - "현사이클 차수"(예: 31차)는 금액이 아니므로 제외
+            - 이미지 맨 위 요약줄·좌측 상단의 "현사이클시작 | N/M"(분수 형태, 금액 아님) 또는 "현사이클시작 | 7/10"(날짜 형태, 금액 아님)은 자금 표와 다른 별개 항목이므로 capital_rows에 절대 포함하지 말 것
 
-            [성과 행: performance_rows]
-            - 종가·평단/보유 평단·당일실현·현사이클 실현수익·시즌N 실현수익·시즌N 실현수익률·연간 실현수익·총 수익률·누적실현수익 등 성과 라벨 행을 모두 기록
+            [performance_rows: 성과 행]
+            - 종가·평단/보유 평단·당일실현·현사이클 실현수익·시즌N 실현수익·시즌N 실현수익률·연간 실현수익·총 수익률·누적실현수익 등 성과 라벨 행을 보이는 그대로 모두 기록
+            - 값이 0.00이어도 그대로 기록(생략 금지), 값이 비어있으면 value는 null. 실현수익은 음수일 수 있음
+            - 예: [{"label":"종가","value":65.23},{"label":"평단","value":64.684},{"label":"당일실현","value":null},{"label":"현사이클 실현수익","value":0.00},{"label":"누적실현수익","value":4347.11}]
 
-            [개수 행: quantity_rows]
-            - "보유개수"/"현재 보유 개수"·"누적개수"·"매수개수" 라벨 행을 기록. 라벨이 보이고 값이 0이면 0, 매수개수는 음수일 수 있음
-            - "N 배수 예시" 섹션 안의 숫자는 제외. "누적실현수익"·"총 수익률" 같은 금액·비율 행은 여기에 넣지 말 것""";
+            [quantity_rows: 개수 행]
+            - "현재 보유 개수"/"보유개수"·"누적개수"·"매수개수" 라벨 행을 보이는 그대로 기록. 값이 0이면 0으로 기록
+            - 라벨이 이미지에 없으면 그 행을 넣지 말 것(0으로 만들어 넣지 말 것)
+            - "N 배수 예시" 섹션에 표시되는 누적개수 등은 무시
+            - 매수개수는 음수일 수 있음""";
+
+    static final String ROWS_SCHEMA = """
+            {
+              "type": "object",
+              "properties": {
+                "order_tables": {
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "properties": {
+                      "header": {
+                        "type": "string"
+                      },
+                      "rows": {
+                        "type": "array",
+                        "items": {
+                          "type": "object",
+                          "properties": {
+                            "price": {
+                              "type": [
+                                "number",
+                                "null"
+                              ]
+                            },
+                            "qty": {
+                              "anyOf": [
+                                {
+                                  "type": "integer"
+                                },
+                                {
+                                  "type": "string",
+                                  "enum": [
+                                    "ALL"
+                                  ]
+                                },
+                                {
+                                  "type": "null"
+                                }
+                              ]
+                            }
+                          },
+                          "required": [
+                            "price",
+                            "qty"
+                          ]
+                        }
+                      }
+                    },
+                    "required": [
+                      "header",
+                      "rows"
+                    ]
+                  }
+                },
+                "capital_rows": {
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "properties": {
+                      "label": {
+                        "type": "string"
+                      },
+                      "value": {
+                        "type": [
+                          "number",
+                          "null"
+                        ]
+                      }
+                    },
+                    "required": [
+                      "label",
+                      "value"
+                    ]
+                  }
+                },
+                "performance_rows": {
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "properties": {
+                      "label": {
+                        "type": "string"
+                      },
+                      "value": {
+                        "type": [
+                          "number",
+                          "null"
+                        ]
+                      }
+                    },
+                    "required": [
+                      "label",
+                      "value"
+                    ]
+                  }
+                },
+                "quantity_rows": {
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "properties": {
+                      "label": {
+                        "type": "string"
+                      },
+                      "value": {
+                        "type": [
+                          "number",
+                          "null"
+                        ]
+                      }
+                    },
+                    "required": [
+                      "label",
+                      "value"
+                    ]
+                  }
+                }
+              },
+              "required": [
+                "order_tables",
+                "capital_rows",
+                "performance_rows",
+                "quantity_rows"
+              ]
+            }""";
 
     private final HttpClient http = HttpClient.newBuilder().connectTimeout(Duration.ofSeconds(30)).build();
     private final String apiKey = System.getenv("GEMINI_API_KEY");
@@ -520,8 +653,8 @@ class OcrReplayRunner {
         return text;
     }
 
-    // 운영 GeminiClient.buildRequest와 같은 형태 — 조합에 따라 프롬프트와 responseSchema만 다르다
-    static Map<String, Object> request(Combo combo, List<byte[]> images) {
+    // 운영 GeminiClient.buildRequest와 같은 형태 — 조합에 따라 프롬프트와 responseJsonSchema만 다르다
+    static Map<String, Object> request(Combo combo, List<byte[]> images) throws IOException {
         List<Object> parts = new ArrayList<>();
         parts.add(Map.of("text", combo.mode() == Mode.ROWS ? ROWS_PROMPT : GeminiClient.PROMPT));
         for (byte[] img : images) {
@@ -531,65 +664,49 @@ class OcrReplayRunner {
         Map<String, Object> config = new LinkedHashMap<>();
         config.put("temperature", 0);
         config.put("responseMimeType", "application/json");
-        if (combo.mode() == Mode.SCHEMA) config.put("responseSchema", currentSchema());
-        if (combo.mode() == Mode.ROWS) config.put("responseSchema", rowsSchema());
+        if (combo.mode() == Mode.SCHEMA) config.put("responseJsonSchema", currentSchema());
+        if (combo.mode() == Mode.ROWS) config.put("responseJsonSchema", MAPPER.readTree(ROWS_SCHEMA));
         return Map.of("contents", List.of(Map.of("parts", parts)), "generationConfig", config);
     }
 
-    // 현행 프롬프트의 필드 그대로. 수량 필드는 소수 금액 오독 감지가 살아 있도록 NUMBER로 둔다
+    // 현행 프롬프트 필드 그대로, 형식은 후보와 같은 JSON Schema. 수량은 소수 금액 오독 감지가 살아 있도록 number
     static Map<String, Object> currentSchema() {
-        Map<String, Object> props = new LinkedHashMap<>();
-        props.put("order_tables", orderTablesSchema());
-        props.put("current_cycle_start", number());
-        props.put("season_start_capital", number());
-        props.put("capital_rows", labeledRowsSchema());
-        props.put("performance_rows", labeledRowsSchema());
-        props.put("current_cycle_realized_pnl", number());
-        props.put("avg_price", number());
-        props.put("holding_qty", number());
-        props.put("cumulative_qty", number());
-        props.put("buy_qty", number());
-        return object(props);
-    }
-
-    static Map<String, Object> rowsSchema() {
-        Map<String, Object> props = new LinkedHashMap<>();
-        props.put("order_tables", orderTablesSchema());
-        props.put("capital_rows", labeledRowsSchema());
-        props.put("performance_rows", labeledRowsSchema());
-        props.put("quantity_rows", labeledRowsSchema());
-        return object(props);
-    }
-
-    private static Map<String, Object> orderTablesSchema() {
         Map<String, Object> row = new LinkedHashMap<>();
-        row.put("price", number());
-        row.put("qty", Map.of("type", "STRING", "nullable", true));
+        row.put("price", nullable("number"));
+        row.put("qty", Map.of("anyOf", List.of(Map.of("type", "integer"),
+                Map.of("type", "string", "enum", List.of("ALL")), Map.of("type", "null"))));
         Map<String, Object> table = new LinkedHashMap<>();
-        table.put("header", Map.of("type", "STRING"));
-        table.put("rows", Map.of("type", "ARRAY", "items", object(row)));
-        return Map.of("type", "ARRAY", "items", object(table));
-    }
+        table.put("header", Map.of("type", "string"));
+        table.put("rows", Map.of("type", "array", "items", object(row)));
+        Map<String, Object> labeled = new LinkedHashMap<>();
+        labeled.put("label", Map.of("type", "string"));
+        labeled.put("value", nullable("number"));
 
-    private static Map<String, Object> labeledRowsSchema() {
-        Map<String, Object> row = new LinkedHashMap<>();
-        row.put("label", Map.of("type", "STRING"));
-        row.put("value", number());
-        return Map.of("type", "ARRAY", "items", object(row));
+        Map<String, Object> props = new LinkedHashMap<>();
+        props.put("order_tables", Map.of("type", "array", "items", object(table)));
+        props.put("current_cycle_start", nullable("number"));
+        props.put("season_start_capital", nullable("number"));
+        props.put("capital_rows", Map.of("type", "array", "items", object(labeled)));
+        props.put("performance_rows", Map.of("type", "array", "items", object(labeled)));
+        props.put("current_cycle_realized_pnl", nullable("number"));
+        props.put("avg_price", nullable("number"));
+        props.put("holding_qty", nullable("number"));
+        props.put("cumulative_qty", nullable("number"));
+        props.put("buy_qty", nullable("number"));
+        return object(props);
     }
 
     // 모든 속성을 required로 — 값이 없으면 생략하지 말고 null을 내게 한다
     private static Map<String, Object> object(Map<String, Object> props) {
         Map<String, Object> schema = new LinkedHashMap<>();
-        schema.put("type", "OBJECT");
+        schema.put("type", "object");
         schema.put("properties", props);
         schema.put("required", List.copyOf(props.keySet()));
-        schema.put("propertyOrdering", List.copyOf(props.keySet()));
         return schema;
     }
 
-    private static Map<String, Object> number() {
-        return Map.of("type", "NUMBER", "nullable", true);
+    private static Map<String, Object> nullable(String type) {
+        return Map.of("type", List.of(type, "null"));
     }
 
     private static String env(String name, String fallback) {
