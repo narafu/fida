@@ -16,7 +16,8 @@
 
 ## 결정 대기
 
-- Gemini 유료 키 전환·모델 고정 해제 (`03` 태스크 5·6 전제)
+- 모델 고정 해제 (`03` 태스크 5 전제)
+- ~~Gemini 유료 키 전환~~ — 사용자 전환·선불 충전 (2026-12-13). `03` 태스크 6 quota 추적 제거 반영(chore/remove-gemini-quota). 서버의 `GEMINI_QUOTA_USAGE_PATH`(kista-infra `secrets/fida.env`)와 `.fida-state/gemini-quota-usage.json`은 배포 뒤 지워도 된다
 
 `04` 삭제 후보는 2026-11-12에 승인됐다. 조건부 항목인 `AGENTS.md`는 유지한다.
 
