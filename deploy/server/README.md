@@ -42,7 +42,7 @@ TELEGRAM_BOT_TOKEN=
 TELEGRAM_CHAT_ID=
 INTERNAL_API_TOKEN=
 
-KISTA_URL=https://api.kista-app.com   # 리스너 배포 뒤 infra가 http://caddy:8080으로 전환
+KISTA_URL=http://caddy:8080   # kista-infra Caddy 내부 리스너 (2026-11-17 전환, shared_net 경유)
 
 HEARTBEAT_URL=   # healthchecks.io dead-man's switch (미설정 시 핑 생략)
 
