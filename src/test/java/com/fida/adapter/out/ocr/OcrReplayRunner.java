@@ -1,0 +1,603 @@
+package com.fida.adapter.out.ocr;
+
+import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
+import com.fasterxml.jackson.annotation.JsonProperty;
+import com.fasterxml.jackson.core.type.TypeReference;
+import com.fasterxml.jackson.databind.JsonNode;
+import com.fasterxml.jackson.databind.ObjectMapper;
+import com.fasterxml.jackson.databind.SerializationFeature;
+import com.fida.adapter.out.ocr.GeminiResponseParser.GeminiOrderResult;
+import com.fida.adapter.out.ocr.GeminiResponseParser.LabeledValue;
+import com.fida.adapter.out.ocr.GeminiResponseParser.OrderTable;
+import com.fida.domain.exception.OcrException;
+import com.fida.domain.model.OrderItem;
+import com.fida.domain.model.ParsedOrder;
+import org.junit.jupiter.api.DisplayName;
+import org.junit.jupiter.api.Tag;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.condition.EnabledIfEnvironmentVariable;
+
+import java.io.IOException;
+import java.math.BigDecimal;
+import java.net.URI;
+import java.net.http.HttpClient;
+import java.net.http.HttpRequest;
+import java.net.http.HttpResponse;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.security.MessageDigest;
+import java.time.Duration;
+import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.Base64;
+import java.util.HashSet;
+import java.util.HexFormat;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.Objects;
+import java.util.Set;
+import java.util.stream.Collectors;
+import java.util.stream.Stream;
+
+import static org.assertj.core.api.Assertions.assertThat;
+
+// 03 태스크 4: 보관 이미지(ocr-archive)로 프롬프트·모델 조합을 다시 돌려 최종 ParsedOrder를 비교하는 수동 실행 도구
+// 실행 예: OCR_REPLAY_DIR=~/fida-ocr-replay/ocr-archive GEMINI_API_KEY=... \
+//          bash gradlew test --tests "com.fida.adapter.out.ocr.OcrReplayRunner" -i
+// OCR_REPLAY_DIR이 없으면 건너뛰므로 CI·일반 테스트에는 영향 없다. 결과는 OCR_REPLAY_OUT(기본 build/ocr-replay, git 제외)
+// Gemini 응답은 OUT/responses/에 캐시해 한도로 멈춰도 다음 실행이 이어 간다. 보관 이미지·결과를 git에 올리지 않는다
+@Tag("ocr-replay")
+@EnabledIfEnvironmentVariable(named = "OCR_REPLAY_DIR", matches = ".+")
+@DisplayName("OCR 재생 비교 (수동 실행)")
+class OcrReplayRunner {
+
+    private static final String ENDPOINT = "https://generativelanguage.googleapis.com/v1beta/models/%s:generateContent";
+    private static final ObjectMapper MAPPER = new ObjectMapper().enable(SerializationFeature.INDENT_OUTPUT);
+    // 비교하는 최종 ParsedOrder 필드 (KISTA 전송 입력과 같은 범위)
+    private static final List<String> FIELDS =
+            List.of("buy", "sell", "currentCycleStart", "realizedPnl", "avgPrice", "holdings");
+
+    // 프롬프트·응답 형식 3종: 현행 프롬프트, 현행 프롬프트+responseSchema, 행 전용 프롬프트+responseSchema
+    enum Mode { CURRENT, SCHEMA, ROWS }
+
+    // 비교 조합 하나 — id는 캐시 파일 이름과 보고서 열 이름
+    record Combo(String id, String model, Mode mode) {}
+
+    // 보관 실행 1건 — 같은 이미지를 다시 돌린 수동 실행은 첫 건만 남긴다
+    record Case(String key, Path dir, List<byte[]> images) {}
+
+    enum Status { OK, PARSE_FAIL, TABLE_ERROR, API_FAIL, NOT_RUN }
+
+    // 조합 하나의 최종 결과 — fields는 비교용 정규화 문자열
+    record Outcome(Status status, Map<String, String> fields, List<String> warnings, boolean submittable, String error) {
+        static Outcome fail(Status status, String error) {
+            return new Outcome(status, Map.of(), List.of(), false, error);
+        }
+    }
+
+    // 행 전용 프롬프트 응답 DTO — 직접 필드 없이 라벨 행만 받는다
+    @JsonIgnoreProperties(ignoreUnknown = true)
+    record RowsResult(@JsonProperty("order_tables") List<OrderTable> orderTables,
+                      @JsonProperty("capital_rows") List<LabeledValue> capitalRows,
+                      @JsonProperty("performance_rows") List<LabeledValue> performanceRows,
+                      @JsonProperty("quantity_rows") List<LabeledValue> quantityRows) {}
+
+    // 429(한도 소진)·키 오류 — 남은 호출을 모두 멈추고 캐시된 결과로 보고서만 만든다
+    static class QuotaExhausted extends IOException {
+        QuotaExhausted(String message) {
+            super(message);
+        }
+    }
+
+    static final String ROWS_PROMPT = """
+            이 이미지는 주식 매매표입니다. 이미지에 보이는 라벨과 값을 보이는 그대로 옮겨 적으세요. 어떤 값을 쓸지 고르거나 계산하지 마세요.
+
+            [공통 원칙]
+            - 매매표 레이아웃은 날짜마다 달라질 수 있음. 화면 위치가 아니라 라벨 텍스트를 보고 옮길 것
+            - label은 이미지의 라벨 글자를 보이는 그대로(공백·달러기호 포함) 옮김
+            - value는 달러기호($)·콤마(,)를 제거한 숫자, 소수점 유지. "%" 비율도 숫자만. 값이 비었거나 "-"이면 null. 0.00이어도 생략하지 말고 0
+            - 이미지에 없는 라벨을 만들어 넣지 말 것
+
+            [매수·매도 표: order_tables]
+            - 이미지에 "Limit Vwap" 블록이 여러 개 있음. 블록마다 order_tables 원소 하나를 위에서부터 순서대로 입력
+            - header: 그 블록 안 가격 열 제목 텍스트를 보이는 그대로 옮김(예: "매수가", "매도가"). 매수/매도 여부는 위치나 값 유무로 추측하지 말고 오직 이 헤더 글자로 판단
+            - rows: 그 헤더 바로 아래의 물리적 행을 위에서부터 빠짐없이 입력. 빈 행(가격·수량 모두 "-" 또는 공란)도 생략하지 말고 {"price": null, "qty": null}
+            - qty는 정수 개수를 문자열로("12"). "남은전부"/"전부"/"ALL"은 "ALL"
+            - 한 블록의 행을 다른 블록 rows에 옮기지 말 것. 종가/평단/실현수익 등 다른 표의 숫자는 절대 포함 금지
+
+            [자금 행: capital_rows]
+            - "현사이클 시작 $"·"잔금 $"·"시즌N 시작원금"·"XXXX 시작원금 $" 등 자금 라벨 행을 표 위치와 무관하게 모두 기록
+            - 금액이 아닌 행은 제외: "현사이클 차수"(예: 31차), 맨 위 요약줄·좌측 상단의 "현사이클시작 | 7/10"(날짜)·"현사이클시작 | N/M"(분수)
+            - 시작원금 행이 없고 상단 안내문에 "원금 N 달러로 ... 시작" 문장이 있으면 {"label": "안내문 시작원금", "value": N}을 추가
+
+            [성과 행: performance_rows]
+            - 종가·평단/보유 평단·당일실현·현사이클 실현수익·시즌N 실현수익·시즌N 실현수익률·연간 실현수익·총 수익률·누적실현수익 등 성과 라벨 행을 모두 기록
+
+            [개수 행: quantity_rows]
+            - "보유개수"/"현재 보유 개수"·"누적개수"·"매수개수" 라벨 행을 기록. 라벨이 보이고 값이 0이면 0, 매수개수는 음수일 수 있음
+            - "N 배수 예시" 섹션 안의 숫자는 제외. "누적실현수익"·"총 수익률" 같은 금액·비율 행은 여기에 넣지 말 것""";
+
+    private final HttpClient http = HttpClient.newBuilder().connectTimeout(Duration.ofSeconds(30)).build();
+    private final String apiKey = System.getenv("GEMINI_API_KEY");
+    private final long delayMs = Long.parseLong(env("OCR_REPLAY_DELAY_MS", "4000")); // 호출 간 간격 (분당 한도 대비)
+    private final int maxCalls = Integer.parseInt(env("OCR_REPLAY_MAX_CALLS", "0")); // 이번 실행의 호출 상한 (0이면 무제한)
+    private int calls; // 이번 실행에서 실제로 보낸 호출 수
+    private boolean stopped; // 한도 소진·상한 도달 뒤 호출 중단
+
+    @Test
+    @DisplayName("보관 이미지로 조합별 결과를 비교해 보고서를 만든다")
+    void replay() throws Exception {
+        Path archive = Path.of(expandHome(System.getenv("OCR_REPLAY_DIR")));
+        Path out = Path.of(expandHome(env("OCR_REPLAY_OUT", "build/ocr-replay")));
+        List<Combo> combos = combos();
+        List<Case> cases = loadCases(archive);
+        assertThat(cases).as("보관 이미지가 있는 실행 폴더가 없음: " + archive).isNotEmpty();
+
+        // 사례×조합마다 응답(캐시 우선)을 받아 같은 Parser·Reconciler로 최종 결과를 만든다
+        Map<String, Map<String, Outcome>> results = new LinkedHashMap<>();
+        Map<String, Outcome> production = new LinkedHashMap<>();
+        for (Case c : cases) {
+            Map<String, Outcome> row = new LinkedHashMap<>();
+            for (Combo combo : combos) {
+                row.put(combo.id(), run(out, c, combo));
+            }
+            results.put(c.key(), row);
+            production.put(c.key(), productionOutcome(c.dir()));
+        }
+
+        // 기준값: 손으로 확인한 expected 파일 > 조합 다수결(2개 이상 같고 단독 최다)
+        Map<String, Map<String, String>> expected = new LinkedHashMap<>();
+        Map<String, Boolean> fromFile = new LinkedHashMap<>();
+        for (Case c : cases) {
+            Map<String, String> file = readExpected(out, c.key());
+            fromFile.put(c.key(), file != null);
+            expected.put(c.key(), file != null ? file : majority(results.get(c.key()).values()));
+        }
+
+        Files.createDirectories(out);
+        Files.writeString(out.resolve("report-public.md"),
+                publicReport(cases, combos, results, expected, fromFile, production), StandardCharsets.UTF_8);
+        Files.writeString(out.resolve("report-detail.md"),
+                detailReport(cases, combos, results, expected, production), StandardCharsets.UTF_8);
+        writeTemplates(out, cases, combos, results, expected, fromFile);
+        System.out.println("OCR 재생 비교: 사례 " + cases.size() + "건, 이번 호출 " + calls + "회"
+                + (stopped ? " (중단됨 — 다시 실행하면 캐시를 이어 씀)" : "") + " → " + out.toAbsolutePath());
+    }
+
+    // ── 사례 수집 ─────────────────────────────────────────────
+
+    // <root>/<yyyy-MM-dd>/<HHmmss>/image-N.bin 을 날짜·시각 순으로 모은다
+    private static List<Case> loadCases(Path root) throws IOException {
+        List<Case> cases = new ArrayList<>();
+        Set<String> seen = new HashSet<>();
+        try (Stream<Path> dates = Files.list(root)) {
+            for (Path date : dates.filter(Files::isDirectory).sorted().toList()) {
+                if (!date.getFileName().toString().matches("\\d{4}-\\d{2}-\\d{2}")) continue;
+                try (Stream<Path> runs = Files.list(date)) {
+                    for (Path run : runs.filter(Files::isDirectory).sorted().toList()) {
+                        List<byte[]> images = readImages(run);
+                        // 이미지가 없거나 같은 이미지로 다시 돌린 실행은 건너뛴다
+                        if (images.isEmpty() || !seen.add(hash(images))) continue;
+                        cases.add(new Case(date.getFileName() + "_" + run.getFileName(), run, images));
+                    }
+                }
+            }
+        }
+        return cases;
+    }
+
+    private static List<byte[]> readImages(Path run) throws IOException {
+        try (Stream<Path> files = Files.list(run)) {
+            List<Path> paths = files.filter(p -> p.getFileName().toString().matches("image-\\d+\\.bin"))
+                    .sorted((a, b) -> Integer.compare(index(a), index(b))).toList();
+            List<byte[]> images = new ArrayList<>();
+            for (Path p : paths) images.add(Files.readAllBytes(p));
+            return images;
+        }
+    }
+
+    private static int index(Path p) {
+        return Integer.parseInt(p.getFileName().toString().replaceAll("\\D", ""));
+    }
+
+    private static String hash(List<byte[]> images) {
+        try {
+            MessageDigest md = MessageDigest.getInstance("SHA-256");
+            images.forEach(md::update);
+            return HexFormat.of().formatHex(md.digest());
+        } catch (Exception e) {
+            throw new IllegalStateException(e);
+        }
+    }
+
+    // OCR_REPLAY_COMBOS(쉼표 구분)로 고른다. current-high는 모델 효과만 따로 보고 싶을 때 추가
+    private static List<Combo> combos() {
+        String base = env("OCR_REPLAY_BASE_MODEL", "gemini-2.5-flash-lite");
+        String high = env("OCR_REPLAY_HIGH_MODEL", "gemini-2.5-flash");
+        Map<String, Combo> all = new LinkedHashMap<>();
+        all.put("current", new Combo("current", base, Mode.CURRENT));
+        all.put("schema", new Combo("schema", base, Mode.SCHEMA));
+        all.put("rows", new Combo("rows", base, Mode.ROWS));
+        all.put("rows-high", new Combo("rows-high", high, Mode.ROWS));
+        all.put("current-high", new Combo("current-high", high, Mode.CURRENT));
+        return Arrays.stream(env("OCR_REPLAY_COMBOS", "current,schema,rows,rows-high").split(","))
+                .map(String::trim)
+                .map(id -> Objects.requireNonNull(all.get(id), "알 수 없는 조합: " + id))
+                .toList();
+    }
+
+    // ── 실행·평가 ─────────────────────────────────────────────
+
+    private Outcome run(Path out, Case c, Combo combo) throws IOException, InterruptedException {
+        Path cache = out.resolve("responses").resolve(c.key()).resolve(combo.id() + "--" + combo.model() + ".txt");
+        if (!Files.exists(cache)) {
+            if (stopped || apiKey == null || apiKey.isBlank()) {
+                return Outcome.fail(Status.NOT_RUN, apiKey == null || apiKey.isBlank() ? "GEMINI_API_KEY 없음" : "호출 중단");
+            }
+            if (maxCalls > 0 && calls >= maxCalls) {
+                stopped = true;
+                return Outcome.fail(Status.NOT_RUN, "OCR_REPLAY_MAX_CALLS 도달");
+            }
+            try {
+                String text = call(combo, c.images());
+                Files.createDirectories(cache.getParent());
+                Files.writeString(cache, text, StandardCharsets.UTF_8);
+            } catch (QuotaExhausted e) {
+                stopped = true;
+                System.out.println("호출 중단(한도 소진 또는 키 오류): " + e.getMessage());
+                return Outcome.fail(Status.NOT_RUN, e.getMessage());
+            } catch (IOException e) {
+                return Outcome.fail(Status.API_FAIL, e.getMessage());
+            }
+        }
+        return evaluate(Files.readString(cache, StandardCharsets.UTF_8), combo.mode());
+    }
+
+    // 응답 텍스트 → Parser → Reconciler. 운영 어댑터와 달리 재시도 없이 1회 결과로 판정한다
+    static Outcome evaluate(String text, Mode mode) {
+        try {
+            GeminiOrderResult raw = mode == Mode.ROWS ? fromRows(text) : GeminiResponseParser.parse(text);
+            OcrResultReconciler.Result result = OcrResultReconciler.reconcile(raw);
+            if (result.orderTableError() != null) {
+                return Outcome.fail(Status.TABLE_ERROR, result.orderTableError());
+            }
+            return new Outcome(Status.OK, snapshot(result.order()), result.warnings(),
+                    submittable(result.order()), null);
+        } catch (OcrException | IOException e) {
+            return Outcome.fail(Status.PARSE_FAIL, e.getMessage());
+        }
+    }
+
+    // 행 전용 응답을 라벨로 골라 현행 DTO에 채운다 — 현사이클 시작·실현수익은 Reconciler가 행에서 직접 고른다
+    static GeminiOrderResult fromRows(String text) throws IOException {
+        RowsResult rows = new ObjectMapper().readValue(text.trim(), RowsResult.class);
+        return new GeminiOrderResult(rows.orderTables(), null,
+                findValue(rows.capitalRows(), "시작원금"), rows.capitalRows(), rows.performanceRows(), null,
+                findValue(rows.performanceRows(), "평단"),
+                findValue(rows.quantityRows(), "보유개수"), findValue(rows.quantityRows(), "누적개수"));
+    }
+
+    private static BigDecimal findValue(List<LabeledValue> rows, String label) {
+        if (rows == null) return null;
+        return rows.stream()
+                .filter(r -> r.label() != null && r.label().replaceAll("\\s+", "").contains(label))
+                .map(LabeledValue::value)
+                .filter(Objects::nonNull)
+                .findFirst()
+                .orElse(null);
+    }
+
+    private static boolean submittable(ParsedOrder order) {
+        try {
+            order.requireSubmittable();
+            return true;
+        } catch (IllegalArgumentException e) {
+            return false;
+        }
+    }
+
+    // 운영에서 마지막으로 받은 응답을 현재 코드로 다시 해석 (참고용 — 11-26 이전 응답은 옛 프롬프트 형식)
+    private static Outcome productionOutcome(Path run) throws IOException {
+        try (Stream<Path> files = Files.list(run)) {
+            Path last = files.filter(p -> p.getFileName().toString().matches("response-\\d+\\.txt"))
+                    .max((a, b) -> Integer.compare(index(a), index(b))).orElse(null);
+            return last == null ? Outcome.fail(Status.NOT_RUN, "보관 응답 없음")
+                    : evaluate(Files.readString(last, StandardCharsets.UTF_8), Mode.CURRENT);
+        }
+    }
+
+    // 비교용 정규화: 금액은 끝자리 0 제거, 수량은 KISTA가 읽는 값(OrderItem.quantity / ALL)
+    static Map<String, String> snapshot(ParsedOrder o) {
+        Map<String, String> m = new LinkedHashMap<>();
+        m.put("buy", items(o.buyOrders()));
+        m.put("sell", items(o.sellOrders()));
+        m.put("currentCycleStart", num(o.currentCycleStart()));
+        m.put("realizedPnl", num(o.currentCycleRealizedPnl()));
+        m.put("avgPrice", num(o.avgPrice()));
+        m.put("holdings", String.valueOf(o.holdings()));
+        return m;
+    }
+
+    private static String items(List<OrderItem> items) {
+        return items.stream()
+                .map(i -> num(i.price()) + "x" + (i.isAll() ? OrderItem.ALL : i.quantity()))
+                .collect(Collectors.joining(", ", "[", "]"));
+    }
+
+    private static String num(BigDecimal v) {
+        return v == null ? "null" : v.stripTrailingZeros().toPlainString();
+    }
+
+    // 필드별로 성공한 조합 중 2개 이상이 같고 단독 최다인 값 — 아니면 판정 불가(null)
+    static Map<String, String> majority(java.util.Collection<Outcome> outcomes) {
+        Map<String, String> ref = new LinkedHashMap<>();
+        for (String f : FIELDS) {
+            Map<String, Long> counts = outcomes.stream().filter(o -> o.status() == Status.OK)
+                    .collect(Collectors.groupingBy(o -> o.fields().get(f), LinkedHashMap::new, Collectors.counting()));
+            long max = counts.values().stream().mapToLong(Long::longValue).max().orElse(0);
+            List<String> top = counts.entrySet().stream().filter(e -> e.getValue() == max).map(Map.Entry::getKey).toList();
+            ref.put(f, max >= 2 && top.size() == 1 ? top.get(0) : null);
+        }
+        return ref;
+    }
+
+    private static Map<String, String> readExpected(Path out, String key) throws IOException {
+        Path file = out.resolve("expected").resolve(key + ".json");
+        if (!Files.exists(file)) return null;
+        return new ObjectMapper().readValue(file.toFile(), new TypeReference<LinkedHashMap<String, String>>() {});
+    }
+
+    // 결과가 갈리거나 기준이 없는 사례만 템플릿을 만든다 — 이미지로 확인해 고친 뒤 expected/로 옮기면 기준이 된다
+    private static void writeTemplates(Path out, List<Case> cases, List<Combo> combos,
+                                       Map<String, Map<String, Outcome>> results,
+                                       Map<String, Map<String, String>> expected, Map<String, Boolean> fromFile) throws IOException {
+        Path dir = out.resolve("expected-template");
+        for (Case c : cases) {
+            if (fromFile.get(c.key()) || !needsReview(combos, results.get(c.key()), expected.get(c.key()))) continue;
+            Map<String, String> draft = new LinkedHashMap<>(expected.get(c.key()));
+            // 판정 불가 필드는 첫 성공 조합 값으로 채워 둔다
+            Outcome first = results.get(c.key()).values().stream().filter(o -> o.status() == Status.OK).findFirst().orElse(null);
+            for (String f : FIELDS) {
+                if (draft.get(f) == null && first != null) draft.put(f, first.fields().get(f));
+            }
+            Files.createDirectories(dir);
+            MAPPER.writeValue(dir.resolve(c.key() + ".json").toFile(), draft);
+        }
+    }
+
+    private static boolean needsReview(List<Combo> combos, Map<String, Outcome> row, Map<String, String> ref) {
+        return ref.containsValue(null) || combos.stream().anyMatch(cb -> !mismatches(row.get(cb.id()), ref).isEmpty());
+    }
+
+    // 기준과 다른 필드 이름 — 실패면 전 필드, 기준이 판정 불가인 필드는 비교하지 않는다
+    private static List<String> mismatches(Outcome o, Map<String, String> ref) {
+        if (o.status() != Status.OK) return FIELDS;
+        return FIELDS.stream().filter(f -> ref.get(f) != null && !ref.get(f).equals(o.fields().get(f))).toList();
+    }
+
+    // ── 보고서 ───────────────────────────────────────────────
+
+    // git(findings/06)에 옮겨도 되는 보고서 — 금액·수량 값은 넣지 않고 일치 여부와 필드 이름만
+    private static String publicReport(List<Case> cases, List<Combo> combos, Map<String, Map<String, Outcome>> results,
+                                       Map<String, Map<String, String>> expected, Map<String, Boolean> fromFile,
+                                       Map<String, Outcome> production) {
+        List<Case> decided = cases.stream().filter(c -> !expected.get(c.key()).containsValue(null)).toList();
+        long manual = fromFile.values().stream().filter(b -> b).count();
+        StringBuilder sb = new StringBuilder();
+        sb.append("# OCR 재생 비교 결과\n\n");
+        sb.append("- 사례: ").append(cases.size()).append("건 (").append(cases.get(0).key()).append(" ~ ")
+                .append(cases.get(cases.size() - 1).key()).append(")\n");
+        sb.append("- 기준: 이미지로 확인한 기준 ").append(manual).append("건, 조합 다수결 ")
+                .append(decided.size() - decided.stream().filter(c -> fromFile.get(c.key())).count())
+                .append("건, 기준 없음 ").append(cases.size() - decided.size()).append("건\n");
+        sb.append("- 1회 호출 결과로 판정(운영의 재시도 없음). 일치율 분모는 기준이 모든 필드에 있는 사례\n\n");
+
+        sb.append("| 조합 | 모델 | 전 필드 일치 | 응답 성공 | JSON 파싱 실패 | 표 구조 오류 | 호출 실패·미실행 | 경고 발생 | 전송 차단 |\n");
+        sb.append("|---|---|---|---|---|---|---|---|---|\n");
+        for (Combo cb : combos) {
+            List<Outcome> all = cases.stream().map(c -> results.get(c.key()).get(cb.id())).toList();
+            long match = decided.stream().filter(c -> mismatches(results.get(c.key()).get(cb.id()), expected.get(c.key())).isEmpty()).count();
+            sb.append("| ").append(cb.id()).append(" | ").append(cb.model()).append(" | ")
+                    .append(match).append("/").append(decided.size()).append(" | ")
+                    .append(count(all, Status.OK)).append(" | ").append(count(all, Status.PARSE_FAIL)).append(" | ")
+                    .append(count(all, Status.TABLE_ERROR)).append(" | ")
+                    .append(count(all, Status.API_FAIL) + count(all, Status.NOT_RUN)).append(" | ")
+                    .append(all.stream().filter(o -> !o.warnings().isEmpty()).count()).append(" | ")
+                    .append(all.stream().filter(o -> o.status() == Status.OK && !o.submittable()).count()).append(" |\n");
+        }
+
+        sb.append("\n## 필드별 불일치 (성공한 응답 중, 기준이 있는 필드만)\n\n| 필드 |");
+        combos.forEach(cb -> sb.append(" ").append(cb.id()).append(" |"));
+        sb.append("\n|---|").append("---|".repeat(combos.size())).append("\n");
+        for (String f : FIELDS) {
+            sb.append("| ").append(f).append(" |");
+            for (Combo cb : combos) {
+                long n = cases.stream().filter(c -> {
+                    Outcome o = results.get(c.key()).get(cb.id());
+                    String ref = expected.get(c.key()).get(f);
+                    return o.status() == Status.OK && ref != null && !ref.equals(o.fields().get(f));
+                }).count();
+                sb.append(" ").append(n).append(" |");
+            }
+            sb.append("\n");
+        }
+
+        sb.append("\n## 사례별 (✓ 일치, 필드 이름 = 기준과 다름, 기준 없는 필드는 ?)\n\n| 사례 | 기준 |");
+        combos.forEach(cb -> sb.append(" ").append(cb.id()).append(" |"));
+        sb.append(" 운영 응답 재해석 |\n|---|---|").append("---|".repeat(combos.size() + 1)).append("\n");
+        for (Case c : cases) {
+            Map<String, String> ref = expected.get(c.key());
+            String refLabel = fromFile.get(c.key()) ? "확인" : ref.containsValue(null)
+                    ? "다수결(" + FIELDS.stream().filter(f -> ref.get(f) == null).collect(Collectors.joining(",")) + " ?)" : "다수결";
+            sb.append("| ").append(c.key()).append(" | ").append(refLabel).append(" |");
+            combos.forEach(cb -> sb.append(" ").append(cell(results.get(c.key()).get(cb.id()), ref)).append(" |"));
+            sb.append(" ").append(cell(production.get(c.key()), ref)).append(" |\n");
+        }
+        return sb.toString();
+    }
+
+    private static String cell(Outcome o, Map<String, String> ref) {
+        if (o.status() != Status.OK) return o.status().name();
+        List<String> diff = mismatches(o, ref);
+        return diff.isEmpty() ? "✓" : String.join(",", diff);
+    }
+
+    private static long count(List<Outcome> outcomes, Status status) {
+        return outcomes.stream().filter(o -> o.status() == status).count();
+    }
+
+    // 로컬 확인용 — 값·경고 원문이 들어가므로 git에 올리지 않는다
+    private static String detailReport(List<Case> cases, List<Combo> combos, Map<String, Map<String, Outcome>> results,
+                                       Map<String, Map<String, String>> expected, Map<String, Outcome> production) {
+        StringBuilder sb = new StringBuilder("# OCR 재생 비교 상세 (로컬 전용, git 금지)\n");
+        for (Case c : cases) {
+            sb.append("\n## ").append(c.key()).append("\n\n보관 폴더: ").append(c.dir()).append("\n\n| 필드 | 기준 |");
+            combos.forEach(cb -> sb.append(" ").append(cb.id()).append(" |"));
+            sb.append(" 운영 |\n|---|---|").append("---|".repeat(combos.size() + 1)).append("\n");
+            for (String f : FIELDS) {
+                sb.append("| ").append(f).append(" | ").append(Objects.toString(expected.get(c.key()).get(f), "?")).append(" |");
+                combos.forEach(cb -> sb.append(" ").append(value(results.get(c.key()).get(cb.id()), f)).append(" |"));
+                sb.append(" ").append(value(production.get(c.key()), f)).append(" |\n");
+            }
+            for (Combo cb : combos) {
+                Outcome o = results.get(c.key()).get(cb.id());
+                if (o.error() != null) sb.append("\n- ").append(cb.id()).append(" ").append(o.status()).append(": ").append(o.error());
+                o.warnings().forEach(w -> sb.append("\n- ").append(cb.id()).append(" 경고: ").append(w));
+                if (o.status() == Status.OK && !o.submittable()) sb.append("\n- ").append(cb.id()).append(" 전송 차단");
+            }
+            sb.append("\n");
+        }
+        return sb.toString();
+    }
+
+    private static String value(Outcome o, String field) {
+        return o.status() == Status.OK ? o.fields().get(field) : o.status().name();
+    }
+
+    // ── Gemini 호출 ───────────────────────────────────────────
+
+    private String call(Combo combo, List<byte[]> images) throws IOException, InterruptedException {
+        String body = MAPPER.writeValueAsString(request(combo, images));
+        HttpRequest request = HttpRequest.newBuilder(URI.create(ENDPOINT.formatted(combo.model())))
+                .timeout(Duration.ofMinutes(3))
+                .header("Content-Type", "application/json")
+                // 키는 헤더로만 — URL에 넣으면 예외 메시지에 남는다
+                .header("x-goog-api-key", apiKey)
+                .POST(HttpRequest.BodyPublishers.ofString(body))
+                .build();
+        // 503·500은 30초 간격 3회까지, 429는 한도 소진으로 보고 즉시 중단
+        for (int attempt = 1; ; attempt++) {
+            if (calls > 0) Thread.sleep(delayMs);
+            calls++;
+            HttpResponse<String> response = http.send(request, HttpResponse.BodyHandlers.ofString());
+            int code = response.statusCode();
+            if (code == 200) return extractText(response.body());
+            if (code == 429) throw new QuotaExhausted(combo.model());
+            // 키가 틀리거나 권한이 없으면 모든 호출이 같은 이유로 실패하니 바로 멈춘다
+            if (code == 401 || code == 403 || (code == 400 && response.body().contains("API_KEY_INVALID"))) {
+                throw new QuotaExhausted("API 키 오류 HTTP " + code);
+            }
+            if ((code == 503 || code == 500) && attempt < 3) {
+                Thread.sleep(30_000);
+                continue;
+            }
+            // 보고서 한 줄에 들어가도록 줄바꿈을 접는다
+            String brief = response.body().replaceAll("\\s+", " ");
+            throw new IOException("HTTP " + code + " " + brief.substring(0, Math.min(300, brief.length())));
+        }
+    }
+
+    private static String extractText(String body) throws IOException {
+        JsonNode parts = MAPPER.readTree(body).path("candidates").path(0).path("content").path("parts");
+        // 생각(thought) 파트를 빼고 텍스트만 잇는다
+        String text = java.util.stream.StreamSupport.stream(parts.spliterator(), false)
+                .filter(p -> !p.path("thought").asBoolean(false))
+                .map(p -> p.path("text").asText(""))
+                .collect(Collectors.joining());
+        if (text.isBlank()) throw new IOException("응답 텍스트 없음: " + body.substring(0, Math.min(300, body.length())));
+        return text;
+    }
+
+    // 운영 GeminiClient.buildRequest와 같은 형태 — 조합에 따라 프롬프트와 responseSchema만 다르다
+    static Map<String, Object> request(Combo combo, List<byte[]> images) {
+        List<Object> parts = new ArrayList<>();
+        parts.add(Map.of("text", combo.mode() == Mode.ROWS ? ROWS_PROMPT : GeminiClient.PROMPT));
+        for (byte[] img : images) {
+            parts.add(Map.of("inline_data", Map.of("mime_type", "image/png",
+                    "data", Base64.getEncoder().encodeToString(img))));
+        }
+        Map<String, Object> config = new LinkedHashMap<>();
+        config.put("temperature", 0);
+        config.put("responseMimeType", "application/json");
+        if (combo.mode() == Mode.SCHEMA) config.put("responseSchema", currentSchema());
+        if (combo.mode() == Mode.ROWS) config.put("responseSchema", rowsSchema());
+        return Map.of("contents", List.of(Map.of("parts", parts)), "generationConfig", config);
+    }
+
+    // 현행 프롬프트의 필드 그대로. 수량 필드는 소수 금액 오독 감지가 살아 있도록 NUMBER로 둔다
+    static Map<String, Object> currentSchema() {
+        Map<String, Object> props = new LinkedHashMap<>();
+        props.put("order_tables", orderTablesSchema());
+        props.put("current_cycle_start", number());
+        props.put("season_start_capital", number());
+        props.put("capital_rows", labeledRowsSchema());
+        props.put("performance_rows", labeledRowsSchema());
+        props.put("current_cycle_realized_pnl", number());
+        props.put("avg_price", number());
+        props.put("holding_qty", number());
+        props.put("cumulative_qty", number());
+        props.put("buy_qty", number());
+        return object(props);
+    }
+
+    static Map<String, Object> rowsSchema() {
+        Map<String, Object> props = new LinkedHashMap<>();
+        props.put("order_tables", orderTablesSchema());
+        props.put("capital_rows", labeledRowsSchema());
+        props.put("performance_rows", labeledRowsSchema());
+        props.put("quantity_rows", labeledRowsSchema());
+        return object(props);
+    }
+
+    private static Map<String, Object> orderTablesSchema() {
+        Map<String, Object> row = new LinkedHashMap<>();
+        row.put("price", number());
+        row.put("qty", Map.of("type", "STRING", "nullable", true));
+        Map<String, Object> table = new LinkedHashMap<>();
+        table.put("header", Map.of("type", "STRING"));
+        table.put("rows", Map.of("type", "ARRAY", "items", object(row)));
+        return Map.of("type", "ARRAY", "items", object(table));
+    }
+
+    private static Map<String, Object> labeledRowsSchema() {
+        Map<String, Object> row = new LinkedHashMap<>();
+        row.put("label", Map.of("type", "STRING"));
+        row.put("value", number());
+        return Map.of("type", "ARRAY", "items", object(row));
+    }
+
+    // 모든 속성을 required로 — 값이 없으면 생략하지 말고 null을 내게 한다
+    private static Map<String, Object> object(Map<String, Object> props) {
+        Map<String, Object> schema = new LinkedHashMap<>();
+        schema.put("type", "OBJECT");
+        schema.put("properties", props);
+        schema.put("required", List.copyOf(props.keySet()));
+        schema.put("propertyOrdering", List.copyOf(props.keySet()));
+        return schema;
+    }
+
+    private static Map<String, Object> number() {
+        return Map.of("type", "NUMBER", "nullable", true);
+    }
+
+    private static String env(String name, String fallback) {
+        String v = System.getenv(name);
+        return v == null || v.isBlank() ? fallback : v;
+    }
+
+    private static String expandHome(String path) {
+        return path.startsWith("~/") ? System.getProperty("user.home") + path.substring(1) : path;
+    }
+}
