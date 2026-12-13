@@ -13,7 +13,7 @@
  *   { success: false, error }
  */
 
-const puppeteer = require('puppeteer');
+const { launchBrowser } = require('./browser');
 
 const EMAIL = process.env.FANDING_EMAIL;
 const PASSWORD = process.env.FANDING_PASSWORD;
@@ -29,20 +29,7 @@ if (!EMAIL || !PASSWORD) {
   let browser;
   try {
     log('브라우저 시작');
-    browser = await puppeteer.launch({
-      headless: 'new',
-      args: [
-        '--no-sandbox',
-        '--disable-setuid-sandbox',
-        '--disable-dev-shm-usage',
-        '--disable-gpu',
-        '--disable-software-rasterizer',
-        '--disable-background-networking',
-        '--disable-breakpad',
-        '--disable-crashpad',
-        '--disable-crash-reporter',
-      ],
-    });
+    browser = await launchBrowser();
     log('브라우저 시작 완료');
     const page = await browser.newPage();
     await page.setViewport({ width: 1280, height: 800 });

@@ -54,6 +54,7 @@ services:
       interval: 30s
       timeout: 5s
       retries: 3
+      start_period: 60s  # 시작 시 Chromium 기동 셀프테스트가 끝나기 전에는 /health가 503
     restart: unless-stopped
 
 networks:

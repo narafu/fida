@@ -11,17 +11,20 @@
 const http = require('http');
 const { execFile } = require('child_process');
 const path = require('path');
+const { launchBrowser } = require('./browser');
 
 const PORT = process.env.PORT || 3000;
 const SCRIPT = path.join(__dirname, 'scrape-fanding.js');
 
 // 스크래핑 동시 실행 방지 플래그 — Chromium 2개 동시 기동 시 free tier 메모리 초과 위험
 let scraping = false;
+// 기동 셀프테스트 결과 — null(진행 중)·true(성공)·false(실패). 성공 전에는 /health가 503이라 배포 게이트가 기동 불가를 잡는다
+let browserReady = null;
 
 const server = http.createServer((req, res) => {
   if (req.method === 'GET' && req.url === '/health') {
-    res.writeHead(200, { 'Content-Type': 'application/json' });
-    res.end(JSON.stringify({ status: 'ok' }));
+    if (browserReady) respondJson(res, 200, { status: 'ok' });
+    else respondJson(res, 503, { status: browserReady === null ? 'starting' : 'browser launch failed' });
     return;
   }
 
@@ -81,6 +84,28 @@ function tail(value) {
   return text.slice(-4000);
 }
 
+// 시작 시 한 번만 Chromium 기동을 확인한다 — 매 헬스체크마다 띄우면 메모리 한도(2048m)에서 스크래핑과 겹친다
+async function selfTestBrowser() {
+  // 셀프테스트 중 /scrape가 Chromium을 하나 더 띄우지 않도록 같은 플래그로 막는다
+  scraping = true;
+  let browser;
+  try {
+    browser = await launchBrowser();
+    const page = await browser.newPage();
+    await page.setContent('<p>ok</p>');
+    const version = await browser.version();
+    browserReady = true;
+    console.log(`[${new Date().toISOString()}] 브라우저 기동 셀프테스트 성공 (${version})`);
+  } catch (e) {
+    browserReady = false;
+    console.error(`[${new Date().toISOString()}] 브라우저 기동 셀프테스트 실패:`, e.message);
+  } finally {
+    if (browser) await browser.close().catch(() => {});
+    scraping = false;
+  }
+}
+
 server.listen(PORT, () => {
   console.log(`Scrape server 시작: http://localhost:${PORT}`);
+  selfTestBrowser();
 });
