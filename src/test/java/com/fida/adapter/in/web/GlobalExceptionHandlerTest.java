@@ -57,7 +57,7 @@ class GlobalExceptionHandlerTest {
     @Test
     @DisplayName("Spring 표준 예외는 기본 리졸버로 다시 던지고 알림하지 않는다")
     void springStandardException_rethrown_without_notify() {
-        var notFound = new NoResourceFoundException(HttpMethod.GET, "missing");
+        var notFound = new NoResourceFoundException(HttpMethod.GET, "/missing", "missing");
         var badParam = new MethodArgumentTypeMismatchException("bad", LocalDate.class, "date", null, null);
 
         assertThatThrownBy(() -> handler.handleUnexpected(notFound)).isSameAs(notFound);

@@ -1,7 +1,7 @@
 package com.fida.common;
 
-import com.fasterxml.jackson.databind.ObjectMapper;
-import com.fasterxml.jackson.databind.annotation.JsonDeserialize;
+import tools.jackson.databind.json.JsonMapper;
+import tools.jackson.databind.annotation.JsonDeserialize;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -18,7 +18,7 @@ class CommaBigDecimalDeserializerTest {
     // 테스트 대상 필드를 감싸는 래퍼
     record Holder(@JsonDeserialize(using = CommaBigDecimalDeserializer.class) BigDecimal v) {}
 
-    private final ObjectMapper mapper = new ObjectMapper();
+    private final JsonMapper mapper = new JsonMapper();
 
     private BigDecimal parse(String jsonValue) throws Exception {
         return mapper.readValue("{\"v\":" + jsonValue + "}", Holder.class).v();

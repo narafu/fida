@@ -1,16 +1,15 @@
 package com.fida.common;
 
-import com.fasterxml.jackson.core.JsonParser;
-import com.fasterxml.jackson.databind.DeserializationContext;
-import com.fasterxml.jackson.databind.JsonDeserializer;
+import tools.jackson.core.JsonParser;
+import tools.jackson.databind.DeserializationContext;
+import tools.jackson.databind.ValueDeserializer;
 
-import java.io.IOException;
 import java.math.BigDecimal;
 
-public class CommaBigDecimalDeserializer extends JsonDeserializer<BigDecimal> {
+public class CommaBigDecimalDeserializer extends ValueDeserializer<BigDecimal> {
     @Override
-    public BigDecimal deserialize(JsonParser p, DeserializationContext ctxt) throws IOException {
-        String value = p.getText();
+    public BigDecimal deserialize(JsonParser p, DeserializationContext ctxt) {
+        String value = p.getString();
         if (value == null || value.isBlank()) {
             return null;
         }
