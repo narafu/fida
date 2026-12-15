@@ -1,6 +1,6 @@
 package com.fida.application.service;
 
-import com.fida.domain.model.OrderItem;
+import com.fida.domain.exception.KistaException;
 import com.fida.domain.model.ParsedOrder;
 import com.fida.domain.model.ScrapedPost;
 import com.fida.domain.model.TradingRecord;
@@ -87,15 +87,21 @@ class TradingRecordServiceTest {
     }
 
     @Test
-    @DisplayName("KistaPort 예외 발생 시 서비스는 정상 완료한다")
-    void process_continues_when_kista_throws() {
+    @DisplayName("KISTA 전송 실패는 KistaException(원인 보존)으로 전파해 스케줄러 재시도 대상이 된다")
+    void process_propagates_kista_failure_as_kistaException() {
         when(scraperPort.scrape()).thenReturn(samplePost);
         when(ocrPort.analyze(any())).thenReturn(sampleOrder);
-        doThrow(new RuntimeException("KISTA 연결 오류")).when(kistaPort).sendOrders(any());
+        var cause = new RuntimeException("KISTA 연결 오류");
+        doThrow(cause).when(kistaPort).sendOrders(any());
         var service = new TradingRecordService(scraperPort, ocrPort, sheetPort, notifyPort, kistaPort);
 
-        service.process(); // 예외 전파 없이 완료
+        assertThatThrownBy(service::process)
+                .isInstanceOf(KistaException.class)
+                .hasCause(cause)
+                .hasMessageContaining("2024-01-15")
+                .hasMessageContaining("KISTA 연결 오류");
 
+        // 앞 단계(시트·매매 알림)는 KISTA 실패와 무관하게 수행된다
         verify(sheetPort).update(any());
         verify(notifyPort).notify(any());
     }
@@ -114,7 +120,7 @@ class TradingRecordServiceTest {
     }
 
     @Test
-    @DisplayName("KISTA 전송 실패 시 notifyKistaFailure를 호출하고 서비스는 정상 완료한다")
+    @DisplayName("KISTA 전송 실패 시 notifyKistaFailure만 호출하고 성공 알림은 보내지 않는다")
     void process_notifies_kista_failure_when_sendOrders_throws() {
         when(scraperPort.scrape()).thenReturn(samplePost);
         when(ocrPort.analyze(any())).thenReturn(sampleOrder);
@@ -122,11 +128,10 @@ class TradingRecordServiceTest {
         doThrow(cause).when(kistaPort).sendOrders(any());
         var service = new TradingRecordService(scraperPort, ocrPort, sheetPort, notifyPort, kistaPort);
 
-        service.process();
+        assertThatThrownBy(service::process).isInstanceOf(KistaException.class);
 
         verify(notifyPort).notifyKistaFailure(any(TradingRecord.class), eq(cause));
-        verify(sheetPort).update(any());
-        verify(notifyPort).notify(any());
+        verify(notifyPort, never()).notifyKistaSuccess(any(), any());
     }
 
     @Test
@@ -137,7 +142,7 @@ class TradingRecordServiceTest {
         doThrow(new RuntimeException("KISTA 오류")).when(kistaPort).sendOrders(any());
         var service = new TradingRecordService(scraperPort, ocrPort, sheetPort, notifyPort, kistaPort);
 
-        service.process();
+        assertThatThrownBy(service::process).isInstanceOf(KistaException.class);
 
         var inOrder = inOrder(sheetPort, kistaPort);
         inOrder.verify(sheetPort).update(any());
@@ -189,5 +194,20 @@ class TradingRecordServiceTest {
 
         assertThat(sheetError.getSuppressed()).containsExactly(notifyError);
         verify(kistaPort).sendOrders(any(TradingRecord.class));
+    }
+
+    @Test
+    @DisplayName("시트와 KISTA가 모두 실패하면 시트 예외를 전파하고 KISTA 예외는 suppressed에 담는다")
+    void process_rethrows_sheet_error_with_kista_error_suppressed() {
+        when(scraperPort.scrape()).thenReturn(samplePost);
+        when(ocrPort.analyze(any())).thenReturn(sampleOrder);
+        var sheetError = new RuntimeException("시트 실패");
+        doThrow(sheetError).when(sheetPort).update(any());
+        doThrow(new RuntimeException("KISTA 연결 오류")).when(kistaPort).sendOrders(any());
+        var service = new TradingRecordService(scraperPort, ocrPort, sheetPort, notifyPort, kistaPort);
+
+        assertThatThrownBy(service::process).isSameAs(sheetError);
+
+        assertThat(sheetError.getSuppressed()).singleElement().isInstanceOf(KistaException.class);
     }
 }

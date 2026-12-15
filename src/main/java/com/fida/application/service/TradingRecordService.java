@@ -1,5 +1,6 @@
 package com.fida.application.service;
 
+import com.fida.domain.exception.KistaException;
 import com.fida.domain.model.ScrapedPost;
 import com.fida.domain.model.TradingRecord;
 import com.fida.domain.port.in.ProcessTradingRecordUseCase;
@@ -14,6 +15,7 @@ import org.springframework.stereotype.Service;
 
 import java.util.ArrayList;
 import java.util.List;
+import java.util.UUID;
 
 @Slf4j
 @Service
@@ -51,9 +53,9 @@ public class TradingRecordService implements ProcessTradingRecordUseCase {
         var failures = new ArrayList<RuntimeException>();
         runIsolated("시트 기록 date=" + record.date(), () -> sheet.update(record), failures);
         runIsolated("매매 알림", () -> notify.notify(record), failures);
-        sendToKista(record);
+        runIsolated("KISTA 전송", () -> sendToKista(record), failures);
 
-        // 첫 실패를 대표로 던지고 나머지는 suppressed로 보존 — 스케줄러가 실패 알림·재시도를 처리
+        // 첫 실패를 대표로 던지고 나머지는 suppressed로 보존 — 스케줄러가 실패 알림·재시도(07:20)를 처리
         if (!failures.isEmpty()) {
             var first = failures.getFirst();
             failures.stream().skip(1).forEach(first::addSuppressed);
@@ -66,20 +68,22 @@ public class TradingRecordService implements ProcessTradingRecordUseCase {
             step.run();
             log.info("파이프라인 단계 완료: {}", stepName);
         } catch (RuntimeException e) {
-            log.error("파이프라인 단계 실패: {} (KISTA 전송은 계속 진행): {}", stepName, e.getMessage(), e);
+            log.error("파이프라인 단계 실패: {} (다음 단계는 계속 진행): {}", stepName, e.getMessage(), e);
             failures.add(e);
         }
     }
 
-    // KISTA 실패는 파이프라인 실패로 보지 않음 — 별도 실패 알림만 전송
+    // KISTA 실패는 전용 알림 후 KistaException으로 전파 — 삼키면 스케줄러가 성공으로 보고 재시도를 건너뛴다
     private void sendToKista(TradingRecord record) {
+        UUID id;
         try {
-            var id = kista.sendOrders(record);
-            log.info("KISTA 전송 완료 id={} tradeDate={}", id, record.date());
-            notify.notifyKistaSuccess(record, id);
-        } catch (Exception e) {
-            log.warn("KISTA 전송 실패 (무시): {}", e.getMessage());
+            id = kista.sendOrders(record);
+        } catch (RuntimeException e) {
             notify.notifyKistaFailure(record, e);
+            throw new KistaException("KISTA 전송 실패 tradeDate=" + record.date() + ": " + e.getMessage(), e);
         }
+        // 성공 알림은 try 밖 — 알림 문제를 KISTA 실패로 오인하지 않도록
+        log.info("KISTA 전송 완료 id={} tradeDate={}", id, record.date());
+        notify.notifyKistaSuccess(record, id);
     }
 }
