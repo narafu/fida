@@ -92,6 +92,32 @@ class DomainModelTest {
     }
 
     @Test
+    @DisplayName("OrderItem.isSubmittable은 양수 가격과 양의 정수 수량(또는 ALL)일 때만 true")
+    void orderItem_isSubmittable_rules() {
+        var price = new BigDecimal("26.10");
+        assertThat(new OrderItem(price, "32").isSubmittable()).isTrue();
+        assertThat(new OrderItem(price, "ALL").isSubmittable()).isTrue();
+        assertThat(new OrderItem(price, null).isSubmittable()).isFalse();
+        assertThat(new OrderItem(price, "abc").isSubmittable()).isFalse();
+        assertThat(new OrderItem(price, "0").isSubmittable()).isFalse();
+        assertThat(new OrderItem(null, "32").isSubmittable()).isFalse();
+        assertThat(new OrderItem(BigDecimal.ZERO, "32").isSubmittable()).isFalse();
+    }
+
+    @Test
+    @DisplayName("ParsedOrder.requireSubmittable은 가격·수량을 못 읽은 주문 행이 있으면 차단")
+    void parsedOrder_requireSubmittable_blocks_incomplete_rows() {
+        var ok = new OrderItem(new BigDecimal("26.10"), "32");
+        var noQty = new OrderItem(new BigDecimal("26.30"), null);
+        var noPrice = new OrderItem(null, "ALL");
+        assertThatThrownBy(() -> new ParsedOrder(List.of(ok, noQty), List.of(), BigDecimal.TEN, null, null, 0).requireSubmittable())
+                .isInstanceOf(IllegalArgumentException.class).hasMessageContaining("가격·수량");
+        assertThatThrownBy(() -> new ParsedOrder(List.of(ok), List.of(noPrice), BigDecimal.TEN, null, null, 5).requireSubmittable())
+                .isInstanceOf(IllegalArgumentException.class).hasMessageContaining("가격·수량");
+        new ParsedOrder(List.of(ok), List.of(new OrderItem(new BigDecimal("26.64"), "ALL")), BigDecimal.TEN, null, null, 5).requireSubmittable();
+    }
+
+    @Test
     @DisplayName("ParsedOrder.requireSubmittable은 currentCycleStart 누락·0 이하, holdings=0에 SELL이면 차단")
     void parsedOrder_requireSubmittable() {
         var sell = List.of(new OrderItem(new BigDecimal("1"), "1"));
