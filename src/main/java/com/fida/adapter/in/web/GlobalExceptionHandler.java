@@ -75,10 +75,11 @@ public class GlobalExceptionHandler {
         return detail;
     }
 
-    // KISTA 전송 실패 — TradingRecordService가 이미 notifyKistaFailure로 알림 전송하므로 상태 변환만 수행
+    // KISTA 전송 실패 — 실패 알림은 최상위에서 한 번만 보내므로 여기서 알림
     @ExceptionHandler(KistaException.class)
     public ProblemDetail handleKista(KistaException ex) {
         log.warn("KistaException: {}", ex.getMessage(), ex);
+        notifyPort.notifyApplicationFailure("HTTP kista", ex);
         ProblemDetail detail = ProblemDetail.forStatusAndDetail(HttpStatus.SERVICE_UNAVAILABLE, ex.getMessage());
         detail.setTitle("KISTA Send Failed");
         return detail;

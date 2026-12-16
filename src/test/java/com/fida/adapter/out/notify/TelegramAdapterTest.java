@@ -159,30 +159,30 @@ class TelegramAdapterTest {
     }
 
     @Test
-    @DisplayName("notifyKistaFailure는 '❌ KISTA 전송 실패'와 사유를 Telegram API에 전송한다")
-    void notifyKistaFailure_sends_failure_message_with_cause() {
-        mockServer.expect(requestTo(API_URL))
-                .andExpect(method(HttpMethod.POST))
-                .andExpect(content().string(containsString("KISTA 전송 실패")))
-                .andExpect(content().string(containsString("연결 타임아웃")))
-                .andRespond(withSuccess("{\"ok\":true}", MediaType.APPLICATION_JSON));
-
-        ParsedOrder order = new ParsedOrder(List.of(), List.of(), null, null, null, 0);
-        adapter.notifyKistaFailure(recordWith(order), new RuntimeException("연결 타임아웃"));
-
-        mockServer.verify();
-    }
-
-    @Test
-    @DisplayName("notifyKistaFailure에서 cause.getMessage()가 null이면 '알 수 없는 오류'를 표시한다")
-    void notifyKistaFailure_uses_fallback_when_cause_message_is_null() {
+    @DisplayName("notifyApplicationFailure에서 cause.getMessage()가 null이면 '알 수 없는 오류'를 표시한다")
+    void notifyApplicationFailure_uses_fallback_when_cause_message_is_null() {
         mockServer.expect(requestTo(API_URL))
                 .andExpect(method(HttpMethod.POST))
                 .andExpect(content().string(containsString("알 수 없는 오류")))
                 .andRespond(withSuccess("{\"ok\":true}", MediaType.APPLICATION_JSON));
 
-        ParsedOrder order = new ParsedOrder(List.of(), List.of(), null, null, null, 0);
-        adapter.notifyKistaFailure(recordWith(order), new RuntimeException((String) null));
+        adapter.notifyApplicationFailure("FIDA scheduler", new RuntimeException((String) null));
+
+        mockServer.verify();
+    }
+
+    @Test
+    @DisplayName("notifyApplicationFailure는 suppressed 실패(예: 시트 실패 뒤의 KISTA 실패)도 함께 알린다")
+    void notifyApplicationFailure_includes_suppressed_failures() {
+        mockServer.expect(requestTo(API_URL))
+                .andExpect(method(HttpMethod.POST))
+                .andExpect(content().string(containsString("시트 기록 실패")))
+                .andExpect(content().string(containsString("추가 실패: KISTA 전송 실패")))
+                .andRespond(withSuccess("{\"ok\":true}", MediaType.APPLICATION_JSON));
+        var sheetFailure = new RuntimeException("시트 기록 실패");
+        sheetFailure.addSuppressed(new RuntimeException("KISTA 전송 실패 tradeDate=2026-12-15: Read timed out"));
+
+        adapter.notifyApplicationFailure("FIDA scheduler", sheetFailure);
 
         mockServer.verify();
     }

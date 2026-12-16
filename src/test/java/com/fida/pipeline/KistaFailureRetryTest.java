@@ -61,14 +61,15 @@ class KistaFailureRetryTest {
     }
 
     @Test
-    @DisplayName("07:00에 KISTA 전송이 실패하면 실행 실패로 알리고 20분 뒤 재시도를 예약하며 heartbeat는 보내지 않는다")
+    @DisplayName("07:00에 KISTA 전송이 실패하면 실패 알림을 1회만 보내고 20분 뒤 재시도를 예약하며 heartbeat는 보내지 않는다")
     void kista_failure_schedules_retry() {
         when(kista.sendOrders(any())).thenThrow(new RuntimeException("Read timed out"));
 
         scheduler.run();
 
-        verify(notify).notifyKistaFailure(any(), any());
-        verify(notify).notifyApplicationFailure(eq("FIDA scheduler"), isA(KistaException.class));
+        // 실패 알림 경로는 스케줄러의 notifyApplicationFailure 하나 — 서비스 단계 알림과 중복되지 않는다
+        verify(notify, times(1)).notifyApplicationFailure(eq("FIDA scheduler"), isA(KistaException.class));
+        verify(notify, never()).notifyGeminiError(any());
         verify(taskScheduler, times(1)).schedule(any(Runnable.class), any(Instant.class));
         verify(heartbeat, never()).ping();
     }
@@ -101,7 +102,6 @@ class KistaFailureRetryTest {
         scheduler.run();
 
         verifyNoInteractions(kista);
-        verify(notify, never()).notifyKistaFailure(any(), any());
         verify(notify).notifyApplicationFailure(eq("FIDA scheduler"), isA(OcrValidationException.class));
         verify(taskScheduler, times(1)).schedule(any(Runnable.class), any(Instant.class));
         verify(heartbeat, never()).ping();

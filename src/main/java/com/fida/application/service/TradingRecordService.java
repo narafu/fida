@@ -73,7 +73,7 @@ public class TradingRecordService implements ProcessTradingRecordUseCase {
         }
     }
 
-    // KISTA 실패는 전용 알림 후 KistaException으로 전파 — 삼키면 스케줄러가 성공으로 보고 재시도를 건너뛴다
+    // KISTA 실패는 KistaException으로 전파 — 삼키면 스케줄러가 성공으로 보고 재시도를 건너뛴다. 실패 알림은 최상위(스케줄러·HTTP 핸들러) 한 곳에서만
     private void sendToKista(TradingRecord record) {
         // 불완전한 OCR 결과는 KISTA 호출 전에 차단 — OcrValidationException은 데이터 문제라 KISTA 실패로 감싸지 않는다
         record.order().requireSubmittable();
@@ -81,7 +81,6 @@ public class TradingRecordService implements ProcessTradingRecordUseCase {
         try {
             id = kista.sendOrders(record);
         } catch (RuntimeException e) {
-            notify.notifyKistaFailure(record, e);
             throw new KistaException("KISTA 전송 실패 tradeDate=" + record.date() + ": " + e.getMessage(), e);
         }
         // 성공 알림은 try 밖 — 알림 문제를 KISTA 실패로 오인하지 않도록

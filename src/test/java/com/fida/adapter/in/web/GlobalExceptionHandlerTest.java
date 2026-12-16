@@ -60,14 +60,16 @@ class GlobalExceptionHandlerTest {
     }
 
     @Test
-    @DisplayName("KistaException은 503으로 변환하고 중복 알림은 보내지 않는다")
-    void kistaException_returns_503_without_duplicate_notify() {
-        var detail = handler.handleKista(new KistaException("KISTA 전송 실패 tradeDate=2026-12-15: Read timed out",
-                new RuntimeException("Read timed out")));
+    @DisplayName("KistaException은 503으로 변환하고 알림을 1회 보낸다 (서비스는 알리지 않는다)")
+    void kistaException_returns_503_and_notifies_once() {
+        var ex = new KistaException("KISTA 전송 실패 tradeDate=2026-12-15: Read timed out",
+                new RuntimeException("Read timed out"));
+
+        var detail = handler.handleKista(ex);
 
         assertThat(detail.getStatus()).isEqualTo(HttpStatus.SERVICE_UNAVAILABLE.value());
         assertThat(detail.getDetail()).contains("KISTA 전송 실패");
-        verifyNoInteractions(notifyPort);
+        verify(notifyPort).notifyApplicationFailure("HTTP kista", ex);
     }
 
     @Test

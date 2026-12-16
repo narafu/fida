@@ -25,7 +25,6 @@ import java.util.UUID;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
-import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.*;
 
 @ExtendWith(MockitoExtension.class)
@@ -126,8 +125,8 @@ class TradingRecordServiceTest {
     }
 
     @Test
-    @DisplayName("KISTA 전송 실패 시 notifyKistaFailure만 호출하고 성공 알림은 보내지 않는다")
-    void process_notifies_kista_failure_when_sendOrders_throws() {
+    @DisplayName("KISTA 전송 실패 시 서비스는 알림을 보내지 않는다 — 실패 알림은 호출 최상위에서 한 번만")
+    void process_does_not_notify_when_sendOrders_throws() {
         when(scraperPort.scrape()).thenReturn(samplePost);
         when(ocrPort.analyze(any())).thenReturn(sampleOrder);
         var cause = new RuntimeException("KISTA 연결 오류");
@@ -136,8 +135,8 @@ class TradingRecordServiceTest {
 
         assertThatThrownBy(service::process).isInstanceOf(KistaException.class);
 
-        verify(notifyPort).notifyKistaFailure(any(TradingRecord.class), eq(cause));
         verify(notifyPort, never()).notifyKistaSuccess(any(), any());
+        verify(notifyPort, never()).notifyApplicationFailure(any(), any());
     }
 
     @Test
@@ -229,7 +228,6 @@ class TradingRecordServiceTest {
                 .hasMessageContaining("가격·수량");
 
         verifyNoInteractions(kistaPort);
-        verify(notifyPort, never()).notifyKistaFailure(any(), any());
         verify(notifyPort, never()).notifyKistaSuccess(any(), any());
     }
 

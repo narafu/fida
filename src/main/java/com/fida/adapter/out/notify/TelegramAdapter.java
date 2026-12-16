@@ -42,12 +42,6 @@ public class TelegramAdapter implements NotifyPort {
     }
 
     @Override
-    public void notifyKistaFailure(TradingRecord record, Exception cause) {
-        String reason = summarizeReason(cause);
-        sendQuietly("❌ KISTA 전송 실패\n📅 " + record.date() + "\n사유: " + reason);
-    }
-
-    @Override
     public void notifyGeminiError(Exception cause) {
         String reason = summarizeReason(cause);
         sendQuietly("❌ Gemini API 오류\n사유: " + reason);
@@ -55,8 +49,15 @@ public class TelegramAdapter implements NotifyPort {
 
     @Override
     public void notifyApplicationFailure(String stage, Exception cause) {
-        String reason = summarizeReason(cause);
-        sendQuietly("❌ FIDA 실행 실패\n단계: " + stage + "\n사유: " + reason);
+        var message = new StringBuilder("❌ FIDA 실행 실패\n단계: ").append(stage)
+                .append("\n사유: ").append(summarizeReason(cause));
+        // 한 실행에서 여러 단계가 실패하면 대표 예외 외 실패는 suppressed에 있다 — 시트 실패 뒤에 KISTA 실패가 가려지지 않도록 함께 알림
+        if (cause != null) {
+            for (Throwable suppressed : cause.getSuppressed()) {
+                message.append("\n추가 실패: ").append(summarizeReason(suppressed));
+            }
+        }
+        sendQuietly(message.toString());
     }
 
     @Override
@@ -120,7 +121,7 @@ public class TelegramAdapter implements NotifyPort {
         return item.qty() != null ? item.qty() : "-";
     }
 
-    private String summarizeReason(Exception cause) {
+    private String summarizeReason(Throwable cause) {
         String message = (cause != null && cause.getMessage() != null) ? cause.getMessage() : "알 수 없는 오류";
         if (message.contains("Failed to launch the browser process")) {
             return "브라우저 실행 실패 (Chromium/Puppeteer)";
