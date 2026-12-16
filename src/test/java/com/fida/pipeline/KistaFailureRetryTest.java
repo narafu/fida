@@ -71,7 +71,6 @@ class KistaFailureRetryTest {
 
         // 실패 알림 경로는 스케줄러의 notifyApplicationFailure 하나 — 서비스 단계 알림과 중복되지 않는다
         verify(notify, times(1)).notifyApplicationFailure(eq("FIDA scheduler"), isA(KistaException.class));
-        verify(notify, never()).notifyGeminiError(any());
         verify(taskScheduler, times(1)).schedule(any(Runnable.class), any(Instant.class));
         verify(heartbeat, never()).ping();
     }

@@ -66,10 +66,11 @@ public class GlobalExceptionHandler {
         return detail;
     }
 
-    // OCR 실패 — GeminiClient·GeminiVisionAdapter가 이미 notifyGeminiError로 알림 전송하므로 상태 변환만 수행
+    // OCR 실패(Gemini 오류 포함) — OCR 어댑터는 알리지 않으므로 여기서 한 번 알림
     @ExceptionHandler(OcrException.class)
     public ProblemDetail handleOcr(OcrException ex) {
         log.warn("OcrException: {}", ex.getMessage());
+        notifyPort.notifyApplicationFailure("HTTP OCR", ex);
         ProblemDetail detail = ProblemDetail.forStatusAndDetail(HttpStatus.SERVICE_UNAVAILABLE, ex.getMessage());
         detail.setTitle("OCR Failed");
         return detail;

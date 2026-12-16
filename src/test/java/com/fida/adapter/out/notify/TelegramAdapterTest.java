@@ -264,7 +264,6 @@ class TelegramAdapterTest {
         assertThatCode(() -> {
             adapter.notifyApplicationFailure("stage", new RuntimeException("x"));
             adapter.notifyOcrWarning("경고");
-            adapter.notifyGeminiError(new RuntimeException("x"));
         }).doesNotThrowAnyException();
     }
 }

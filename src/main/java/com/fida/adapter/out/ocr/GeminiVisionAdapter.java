@@ -24,7 +24,7 @@ public class GeminiVisionAdapter implements OcrPort {
     long retryDelayMs = 60_000L;
 
     private final GeminiClient client; // Gemini 1회 호출
-    private final NotifyPort notifyPort; // OCR 경고·오류 알림
+    private final NotifyPort notifyPort; // OCR 경고 알림 (실패 알림은 호출 최상위가 보낸다)
     private final OcrArchive archive; // 회귀 자료 보관 (실패 무해)
 
     @Override
@@ -35,7 +35,7 @@ public class GeminiVisionAdapter implements OcrPort {
 
         // 원본 이미지 보관 (Gemini 호출 전)
         Path archiveRun = archive.begin(images);
-        // 503·JSON 파싱 실패·order_tables 구조 오류는 3회 예산 안에서 재시도, 그 외 오류는 GeminiClient가 알림 후 즉시 전파
+        // 503·JSON 파싱 실패·order_tables 구조 오류는 3회 예산 안에서 재시도, 그 외 오류는 GeminiClient가 즉시 전파
         Exception lastFailure = null;
         // holdings 누락 의심으로 재요청한 직전 결과 — 이후 시도가 모두 실패하면 이 값을 반환
         OcrResultReconciler.Result suspicious = null;
@@ -78,7 +78,6 @@ public class GeminiVisionAdapter implements OcrPort {
             log.warn("재요청이 모두 실패해 holdings 누락 의심 결과를 사용 — 마지막 실패: {}", lastFailure.getMessage());
             return accept(suspicious);
         }
-        notifyPort.notifyGeminiError(lastFailure);
         // 파싱·구조 오류(OcrException)는 그대로, 503은 아래에서 감싼다
         if (lastFailure instanceof OcrException ocrFailure) {
             throw ocrFailure;

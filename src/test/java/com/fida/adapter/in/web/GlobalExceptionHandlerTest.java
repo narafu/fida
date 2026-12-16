@@ -19,6 +19,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 
@@ -39,12 +40,13 @@ class GlobalExceptionHandlerTest {
     }
 
     @Test
-    @DisplayName("OcrException은 503으로 변환하고 중복 알림은 보내지 않는다")
-    void ocrException_returns_503_without_duplicate_notify() {
-        var detail = handler.handleOcr(new OcrException("Gemini JSON 파싱 실패"));
+    @DisplayName("OcrException은 503으로 변환하고 실패 알림을 1회 보낸다 — OCR 어댑터는 알리지 않는다")
+    void ocrException_returns_503_and_notifies_once() {
+        var ex = new OcrException("Gemini JSON 파싱 실패");
+        var detail = handler.handleOcr(ex);
 
         assertThat(detail.getStatus()).isEqualTo(HttpStatus.SERVICE_UNAVAILABLE.value());
-        verifyNoInteractions(notifyPort);
+        verify(notifyPort, times(1)).notifyApplicationFailure("HTTP OCR", ex);
     }
 
     @Test

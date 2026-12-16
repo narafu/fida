@@ -24,6 +24,7 @@ import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoInteractions;
 import static org.hamcrest.Matchers.containsString;
 import static org.springframework.test.web.client.match.MockRestRequestMatchers.content;
 import static org.springframework.test.web.client.match.MockRestRequestMatchers.requestTo;
@@ -50,7 +51,7 @@ class GeminiVisionAdapterTest {
         var builder = RestClient.builder();
         mockServer = MockRestServiceServer.bindTo(builder).build();
         notifyPort = mock(NotifyPort.class);
-        GeminiClient client = new GeminiClient(builder.build(), notifyPort);
+        GeminiClient client = new GeminiClient(builder.build());
         ReflectionTestUtils.setField(client, "apiKey", API_KEY);
         adapter = new GeminiVisionAdapter(client, notifyPort, mock(OcrArchive.class));
         ReflectionTestUtils.setField(adapter, "retryDelayMs", 0L); // 테스트에서 대기 시간 제거
@@ -125,7 +126,8 @@ class GeminiVisionAdapterTest {
         assertThatThrownBy(() -> adapter.analyze(List.of(new byte[]{1})))
                 .isInstanceOf(OcrException.class);
 
-        verify(notifyPort, times(1)).notifyGeminiError(any(Exception.class));
+        // 실패 알림은 호출 최상위(스케줄러·HTTP 핸들러) 한 곳에서만 — OCR 어댑터는 보내지 않는다
+        verifyNoInteractions(notifyPort);
     }
 
     @Test
@@ -141,7 +143,8 @@ class GeminiVisionAdapterTest {
                 .hasMessageContaining("503");
 
         mockServer.verify();
-        verify(notifyPort, times(1)).notifyGeminiError(any(Exception.class));
+        // 실패 알림은 호출 최상위(스케줄러·HTTP 핸들러) 한 곳에서만 — OCR 어댑터는 보내지 않는다
+        verifyNoInteractions(notifyPort);
     }
 
     @Test
@@ -157,7 +160,6 @@ class GeminiVisionAdapterTest {
 
         assertThat(result.buyOrders()).isEmpty();
         mockServer.verify();
-        verify(notifyPort, times(0)).notifyGeminiError(any());
     }
 
     @Test
@@ -183,7 +185,8 @@ class GeminiVisionAdapterTest {
                 .hasMessageNotContaining("통신 오류");
 
         mockServer.verify();
-        verify(notifyPort, times(1)).notifyGeminiError(any(Exception.class));
+        // 실패 알림은 호출 최상위(스케줄러·HTTP 핸들러) 한 곳에서만 — OCR 어댑터는 보내지 않는다
+        verifyNoInteractions(notifyPort);
     }
 
     @Test
@@ -283,7 +286,8 @@ class GeminiVisionAdapterTest {
                 .isInstanceOf(OcrException.class);
 
         mockServer.verify(); // 1회만 호출됨
-        verify(notifyPort, times(1)).notifyGeminiError(any(Exception.class));
+        // 실패 알림은 호출 최상위(스케줄러·HTTP 핸들러) 한 곳에서만 — OCR 어댑터는 보내지 않는다
+        verifyNoInteractions(notifyPort);
     }
 
     @Test
@@ -330,7 +334,8 @@ class GeminiVisionAdapterTest {
                 .hasMessageContaining("Gemini JSON 파싱 실패")
                 .hasMessageContaining("line 1");
         mockServer.verify();
-        verify(notifyPort, times(1)).notifyGeminiError(any(Exception.class));
+        // 실패 알림은 호출 최상위(스케줄러·HTTP 핸들러) 한 곳에서만 — OCR 어댑터는 보내지 않는다
+        verifyNoInteractions(notifyPort);
     }
 
     @Test
@@ -348,7 +353,6 @@ class GeminiVisionAdapterTest {
 
         assertThat(result.sellOrders()).hasSize(1);
         mockServer.verify();
-        verify(notifyPort, times(0)).notifyGeminiError(any());
     }
 
     @Test
@@ -399,7 +403,6 @@ class GeminiVisionAdapterTest {
 
         assertThat(result.sellOrders()).hasSize(3);
         mockServer.verify(); // 정확히 2회 호출
-        verify(notifyPort, times(0)).notifyGeminiError(any());
     }
 
     @Test
@@ -415,6 +418,7 @@ class GeminiVisionAdapterTest {
                 .hasMessageContaining("order_tables");
 
         mockServer.verify();
-        verify(notifyPort, times(1)).notifyGeminiError(any(Exception.class));
+        // 실패 알림은 호출 최상위(스케줄러·HTTP 핸들러) 한 곳에서만 — OCR 어댑터는 보내지 않는다
+        verifyNoInteractions(notifyPort);
     }
 }

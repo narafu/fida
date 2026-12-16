@@ -50,12 +50,6 @@ public class TelegramAdapter implements NotifyPort {
     }
 
     @Override
-    public void notifyGeminiError(Exception cause) {
-        String reason = summarizeReason(cause);
-        sendQuietly("❌ Gemini API 오류\n사유: " + reason);
-    }
-
-    @Override
     public void notifyApplicationFailure(String stage, Exception cause) {
         var message = new StringBuilder("❌ FIDA 실행 실패\n단계: ").append(stage)
                 .append("\n사유: ").append(summarizeReason(cause));
