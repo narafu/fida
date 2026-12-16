@@ -38,7 +38,7 @@ record FidaOrderRequest(
         );
     }
 
-    // 검증(TradingRecordService가 호출하는 requireSubmittable)을 통과한 행만 들어온다 — 가격·수량 기본값 대체 없음
+    // 검증(TradingRecordService가 OCR 직후 호출하는 requireSubmittable)을 통과한 행만 들어온다 — 가격·수량 기본값 대체 없음
     private static Order toOrder(OrderItem item, Order.OrderDirection direction) {
         return new Order(Order.OrderType.LIMIT, direction, item.quantity(), item.price());
     }

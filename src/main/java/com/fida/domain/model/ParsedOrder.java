@@ -15,9 +15,9 @@ public record ParsedOrder(
         int holdings
 ) {
     // 알림 사유 앞부분 — 텔레그램이 180자에서 자르므로 원인과 조치를 맨 앞에 둔다
-    private static final String VALIDATION_FAILED = "OCR 결과 검증 실패(KISTA 전송 보류): ";
+    private static final String VALIDATION_FAILED = "OCR 결과 검증 실패(시트·알림·KISTA 전송 보류): ";
 
-    // OCR 파싱 결과가 모순·불완전하면 외부 전송 전에 차단 — 실패는 실행 실패로 전파돼 07:20 재시도에서 OCR을 다시 탄다
+    // OCR 파싱 결과가 모순·불완전하면 시트·알림·KISTA 어디에도 반영하기 전에 차단 — 실패는 실행 실패로 전파돼 07:20 재시도에서 OCR을 다시 탄다
     public void requireSubmittable() {
         if (holdings == 0 && !sellOrders.isEmpty()) {
             throw new OcrValidationException(VALIDATION_FAILED + "holdings=0인데 SELL 주문이 있습니다");

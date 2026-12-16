@@ -48,12 +48,14 @@ public class TradingRecordService implements ProcessTradingRecordUseCase {
     private void processPost(ScrapedPost post) {
         var order = ocr.analyze(post.images());
         var record = TradingRecord.of(post, order);
+        // 검증 실패 시 시트·매매 알림·KISTA 모두 건너뛴다 — 일부만 반영된 상태를 남기지 않고 07:20 재시도의 OCR 재실행으로 복구
+        order.requireSubmittable();
 
         // 시트·매매 알림 실패가 KISTA 주문 전송을 막지 않도록 실패를 모았다가 KISTA 이후 전파
         var failures = new ArrayList<RuntimeException>();
         runIsolated("시트 기록 date=" + record.date(), () -> sheet.update(record), failures);
         runIsolated("매매 알림", () -> notify.notify(record), failures);
-        runIsolated("주문 검증·KISTA 전송", () -> sendToKista(record), failures);
+        runIsolated("KISTA 전송", () -> sendToKista(record), failures);
 
         // 첫 실패를 대표로 던지고 나머지는 suppressed로 보존 — 스케줄러가 실패 알림·재시도(07:20)를 처리
         if (!failures.isEmpty()) {
@@ -75,8 +77,6 @@ public class TradingRecordService implements ProcessTradingRecordUseCase {
 
     // KISTA 실패는 KistaException으로 전파 — 삼키면 스케줄러가 성공으로 보고 재시도를 건너뛴다. 실패 알림은 최상위(스케줄러·HTTP 핸들러) 한 곳에서만
     private void sendToKista(TradingRecord record) {
-        // 불완전한 OCR 결과는 KISTA 호출 전에 차단 — OcrValidationException은 데이터 문제라 KISTA 실패로 감싸지 않는다
-        record.order().requireSubmittable();
         UUID id;
         try {
             id = kista.sendOrders(record);

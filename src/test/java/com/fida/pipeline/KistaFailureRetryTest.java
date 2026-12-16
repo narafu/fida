@@ -93,7 +93,7 @@ class KistaFailureRetryTest {
     }
 
     @Test
-    @DisplayName("OCR 결과가 불완전하면 KISTA를 호출하지 않고 OCR 검증 실패로 알리며 07:20 재시도를 예약한다")
+    @DisplayName("OCR 결과가 불완전하면 시트·매매 알림·KISTA를 건너뛰고 OCR 검증 실패로 알리며 07:20 재시도를 예약한다")
     void incomplete_ocr_result_schedules_retry_without_kista() {
         var incomplete = new ParsedOrder(List.of(new OrderItem(new BigDecimal("26.10"), null)), List.of(),
                 new BigDecimal("1000"), null, null, 0);
@@ -101,7 +101,8 @@ class KistaFailureRetryTest {
 
         scheduler.run();
 
-        verifyNoInteractions(kista);
+        verifyNoInteractions(kista, sheet);
+        verify(notify, never()).notify(any());
         verify(notify).notifyApplicationFailure(eq("FIDA scheduler"), isA(OcrValidationException.class));
         verify(taskScheduler, times(1)).schedule(any(Runnable.class), any(Instant.class));
         verify(heartbeat, never()).ping();

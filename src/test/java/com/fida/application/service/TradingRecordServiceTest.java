@@ -217,8 +217,8 @@ class TradingRecordServiceTest {
     }
 
     @Test
-    @DisplayName("OCR 결과가 불완전하면 KISTA를 호출하지 않고 KISTA 실패가 아닌 OcrValidationException을 전파한다")
-    void process_blocks_incomplete_order_before_kista() {
+    @DisplayName("OCR 결과가 불완전하면 시트·매매 알림·KISTA를 모두 건너뛰고 OcrValidationException을 전파한다")
+    void process_blocks_every_step_when_validation_fails() {
         when(scraperPort.scrape()).thenReturn(samplePost);
         when(ocrPort.analyze(any())).thenReturn(incompleteOrder);
         var service = new TradingRecordService(scraperPort, ocrPort, sheetPort, notifyPort, kistaPort);
@@ -227,20 +227,21 @@ class TradingRecordServiceTest {
                 .isInstanceOf(OcrValidationException.class)
                 .hasMessageContaining("가격·수량");
 
-        verifyNoInteractions(kistaPort);
-        verify(notifyPort, never()).notifyKistaSuccess(any(), any());
+        // 일부만 반영된 상태를 남기지 않는다 — 실패 알림은 호출 최상위가 보낸다
+        verifyNoInteractions(sheetPort, notifyPort, kistaPort);
     }
 
     @Test
-    @DisplayName("OCR 결과 검증 실패여도 시트 기록과 매매 알림은 지금처럼 수행한다")
-    void process_still_updates_sheet_and_notifies_when_validation_fails() {
+    @DisplayName("currentCycleStart가 없으면 A8을 덮어쓰지 않도록 시트 기록 전에 차단한다")
+    void process_does_not_touch_sheet_when_cycle_start_missing() {
         when(scraperPort.scrape()).thenReturn(samplePost);
-        when(ocrPort.analyze(any())).thenReturn(incompleteOrder);
+        when(ocrPort.analyze(any())).thenReturn(new ParsedOrder(List.of(), List.of(), null, null, null, 0));
         var service = new TradingRecordService(scraperPort, ocrPort, sheetPort, notifyPort, kistaPort);
 
-        assertThatThrownBy(service::process).isInstanceOf(OcrValidationException.class);
+        assertThatThrownBy(service::process)
+                .isInstanceOf(OcrValidationException.class)
+                .hasMessageContaining("currentCycleStart");
 
-        verify(sheetPort).update(any(TradingRecord.class));
-        verify(notifyPort).notify(any(TradingRecord.class));
+        verifyNoInteractions(sheetPort);
     }
 }
