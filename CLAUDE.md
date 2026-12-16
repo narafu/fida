@@ -8,7 +8,7 @@
 
 ## RESTful 설계 원칙
 
-- URI는 명사·복수형, 메서드는 GET/POST/PUT/PATCH/DELETE 의미대로, 오류는 400·404·409, 외부 서비스 오류는 503
+- URI는 명사·복수형, 메서드는 GET/POST/PUT/PATCH/DELETE 의미대로, 오류는 400·404·409, 처리할 수 없는 데이터(OCR 결과 검증 실패)는 422, 외부 서비스 오류는 503
 - 도메인 객체 직접 반환 금지 — 전용 Response DTO(`from()` 팩토리). 201 응답은 `Location` 헤더 포함
 
 ## 주석 규칙

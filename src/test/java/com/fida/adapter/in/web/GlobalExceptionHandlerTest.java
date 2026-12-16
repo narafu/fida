@@ -82,6 +82,18 @@ class GlobalExceptionHandlerTest {
     }
 
     @Test
+    @DisplayName("NotifyException에 KISTA 실패가 suppressed로 붙어 있으면 그 실패를 알린다")
+    void notifyException_with_suppressed_failure_notifies() {
+        var ex = new NotifyException("텔레그램 알림 실패", null);
+        ex.addSuppressed(new KistaException("KISTA 전송 실패 tradeDate=2026-12-15: Read timed out", new RuntimeException()));
+
+        var detail = handler.handleNotify(ex);
+
+        assertThat(detail.getStatus()).isEqualTo(HttpStatus.SERVICE_UNAVAILABLE.value());
+        verify(notifyPort).notifyApplicationFailure("HTTP notify", ex);
+    }
+
+    @Test
     @DisplayName("Spring 표준 예외는 기본 리졸버로 다시 던지고 알림하지 않는다")
     void springStandardException_rethrown_without_notify() {
         var notFound = new NoResourceFoundException(HttpMethod.GET, "/missing", "missing");

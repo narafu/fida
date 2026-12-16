@@ -123,10 +123,14 @@ public class GlobalExceptionHandler {
         return detail;
     }
 
-    // 텔레그램 자체 실패 — 알림 채널이 죽었으므로 재알림 없이 로그만
+    // 텔레그램 자체 실패 — 알림 채널이 죽었을 수 있어 단독 실패면 재알림 없이 로그만
     @ExceptionHandler(NotifyException.class)
     public ProblemDetail handleNotify(NotifyException ex) {
         log.error("NotifyException: {}", ex.getMessage());
+        // 매매 알림 실패 뒤에 KISTA·OCR 검증 실패가 suppressed로 붙으면 그 실패는 알려야 한다 — 일시 장애일 수 있어 best-effort로 1회 시도
+        if (ex.getSuppressed().length > 0) {
+            notifyPort.notifyApplicationFailure("HTTP notify", ex);
+        }
         ProblemDetail detail = ProblemDetail.forStatusAndDetail(HttpStatus.SERVICE_UNAVAILABLE, "텔레그램 알림 실패");
         detail.setTitle("Notify Unavailable");
         return detail;
