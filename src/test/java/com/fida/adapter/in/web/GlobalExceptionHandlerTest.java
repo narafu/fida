@@ -1,5 +1,6 @@
 package com.fida.adapter.in.web;
 
+import com.fida.domain.exception.KistaException;
 import com.fida.domain.exception.OcrException;
 import com.fida.domain.exception.NotifyException;
 import com.fida.domain.port.out.NotifyPort;
@@ -42,6 +43,17 @@ class GlobalExceptionHandlerTest {
         var detail = handler.handleOcr(new OcrException("Gemini JSON 파싱 실패"));
 
         assertThat(detail.getStatus()).isEqualTo(HttpStatus.SERVICE_UNAVAILABLE.value());
+        verifyNoInteractions(notifyPort);
+    }
+
+    @Test
+    @DisplayName("KistaException은 503으로 변환하고 중복 알림은 보내지 않는다")
+    void kistaException_returns_503_without_duplicate_notify() {
+        var detail = handler.handleKista(new KistaException("KISTA 전송 실패 tradeDate=2026-12-15: Read timed out",
+                new RuntimeException("Read timed out")));
+
+        assertThat(detail.getStatus()).isEqualTo(HttpStatus.SERVICE_UNAVAILABLE.value());
+        assertThat(detail.getDetail()).contains("KISTA 전송 실패");
         verifyNoInteractions(notifyPort);
     }
 

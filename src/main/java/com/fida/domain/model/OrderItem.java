@@ -12,7 +12,12 @@ public record OrderItem(
         return ALL.equals(qty);
     }
 
-    // 전량이면 null, 비었거나 파싱 불가면 0, 그 외 정수 수량
+    // KISTA로 보낼 수 있는 행인지 — 가격이 양수이고 수량이 전량(ALL)이거나 양의 정수
+    public boolean isSubmittable() {
+        return price != null && price.signum() > 0 && (isAll() || quantity() > 0);
+    }
+
+    // 전량이면 null, 비었거나 파싱 불가면 0, 그 외 정수 수량 (전송 전 isSubmittable로 0을 걸러낸다)
     public Integer quantity() {
         if (isAll()) return null;
         if (qty == null || qty.isBlank()) return 0;

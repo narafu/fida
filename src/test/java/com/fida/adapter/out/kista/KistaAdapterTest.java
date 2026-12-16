@@ -29,6 +29,7 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.lenient;
 import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 @ExtendWith(MockitoExtension.class)
@@ -134,16 +135,16 @@ class KistaAdapterTest {
     }
 
     @Test
-    @DisplayName("qty가 null이거나 파싱 불가능하면 quantity=0이 된다")
-    void sendOrders_qty_null_or_unparseable_becomes_zero() {
-        var nullQty = new OrderItem(new BigDecimal("15.00"), null);
-        var badQty = new OrderItem(new BigDecimal("15.00"), "N/A");
+    @DisplayName("qty가 null·파싱 불가·0이면 0주 주문을 보내지 않고 KISTA 호출 전에 차단한다")
+    void sendOrders_blocks_rows_with_missing_or_unparseable_qty() {
+        for (var badQty : new String[]{null, "N/A", "0"}) {
+            var item = new OrderItem(new BigDecimal("15.00"), badQty);
 
-        adapter.sendOrders(recordWith(List.of(nullQty, badQty), List.of()));
-        var req = capturedRequest();
-
-        assertThat(req.orders().get(0).quantity()).isZero();
-        assertThat(req.orders().get(1).quantity()).isZero();
+            assertThatThrownBy(() -> adapter.sendOrders(recordWith(List.of(item), List.of())))
+                    .isInstanceOf(IllegalArgumentException.class)
+                    .hasMessageContaining("가격·수량");
+        }
+        verifyNoInteractions(restTemplate);
     }
 
     @Test
@@ -158,14 +159,14 @@ class KistaAdapterTest {
     }
 
     @Test
-    @DisplayName("price가 null이면 ZERO로 fallback된다")
-    void sendOrders_null_price_falls_back_to_zero() {
+    @DisplayName("price가 null이면 0원 주문을 보내지 않고 KISTA 호출 전에 차단한다")
+    void sendOrders_blocks_rows_with_missing_price() {
         var nullPrice = new OrderItem(null, "5");
 
-        adapter.sendOrders(recordWith(List.of(nullPrice), List.of()));
-        var req = capturedRequest();
-
-        assertThat(req.orders().get(0).price()).isEqualByComparingTo(BigDecimal.ZERO);
+        assertThatThrownBy(() -> adapter.sendOrders(recordWith(List.of(), List.of(nullPrice), DEFAULT_CYCLE_START, null, new BigDecimal("15.00"), 5)))
+                .isInstanceOf(IllegalArgumentException.class)
+                .hasMessageContaining("가격·수량");
+        verifyNoInteractions(restTemplate);
     }
 
     @Test

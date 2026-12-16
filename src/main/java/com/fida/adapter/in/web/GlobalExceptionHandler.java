@@ -2,6 +2,7 @@ package com.fida.adapter.in.web;
 
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.fida.domain.exception.KistaException;
 import com.fida.domain.exception.OcrException;
 import com.fida.domain.exception.ScraperException;
 import com.fida.domain.exception.SheetException;
@@ -61,6 +62,15 @@ public class GlobalExceptionHandler {
         log.warn("OcrException: {}", ex.getMessage());
         ProblemDetail detail = ProblemDetail.forStatusAndDetail(HttpStatus.SERVICE_UNAVAILABLE, ex.getMessage());
         detail.setTitle("OCR Failed");
+        return detail;
+    }
+
+    // KISTA 전송 실패 — TradingRecordService가 이미 notifyKistaFailure로 알림 전송하므로 상태 변환만 수행
+    @ExceptionHandler(KistaException.class)
+    public ProblemDetail handleKista(KistaException ex) {
+        log.warn("KistaException: {}", ex.getMessage(), ex);
+        ProblemDetail detail = ProblemDetail.forStatusAndDetail(HttpStatus.SERVICE_UNAVAILABLE, ex.getMessage());
+        detail.setTitle("KISTA Send Failed");
         return detail;
     }
 

@@ -1,0 +1,90 @@
+package com.fida.pipeline;
+
+import com.fida.adapter.in.schedule.FandingScheduler;
+import com.fida.application.service.TradingRecordService;
+import com.fida.domain.exception.KistaException;
+import com.fida.domain.model.ParsedOrder;
+import com.fida.domain.model.ScrapedPost;
+import com.fida.domain.port.out.HeartbeatPort;
+import com.fida.domain.port.out.KistaPort;
+import com.fida.domain.port.out.NotifyPort;
+import com.fida.domain.port.out.OcrPort;
+import com.fida.domain.port.out.ScraperPort;
+import com.fida.domain.port.out.SheetPort;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.DisplayName;
+import org.junit.jupiter.api.Test;
+import org.mockito.ArgumentCaptor;
+import org.springframework.scheduling.TaskScheduler;
+
+import java.math.BigDecimal;
+import java.time.Instant;
+import java.time.LocalDate;
+import java.util.List;
+import java.util.UUID;
+
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.ArgumentMatchers.isA;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.times;
+import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.when;
+
+// 회귀(2026-12 점검 1순위): 07:00 실행에서 KISTA가 응답하지 않으면 예외가 삼켜져 07:20 재시도가 돌지 않던 문제
+// 스케줄러(인바운드 어댑터)와 실제 서비스를 포트 목으로만 연결해 "KISTA 실패 → 재시도 예약"을 끝단에서 고정한다
+@DisplayName("KISTA 전송 실패 → 스케줄러 재시도 회귀 테스트")
+class KistaFailureRetryTest {
+
+    // 포트 목 — 외부 연동 없이 파이프라인 흐름만 검증
+    private final ScraperPort scraper = mock(ScraperPort.class);
+    private final OcrPort ocr = mock(OcrPort.class);
+    private final SheetPort sheet = mock(SheetPort.class);
+    private final NotifyPort notify = mock(NotifyPort.class);
+    private final KistaPort kista = mock(KistaPort.class);
+    private final HeartbeatPort heartbeat = mock(HeartbeatPort.class);
+    private final TaskScheduler taskScheduler = mock(TaskScheduler.class);
+
+    // 실제 서비스 + 실제 스케줄러 조합
+    private final FandingScheduler scheduler = new FandingScheduler(
+            new TradingRecordService(scraper, ocr, sheet, notify, kista), notify, heartbeat, taskScheduler);
+
+    @BeforeEach
+    void setUp() {
+        var post = new ScrapedPost("매매표", LocalDate.of(2026, 12, 15), "https://fanding.kr/1", List.of(new byte[]{1}));
+        when(scraper.scrape()).thenReturn(post);
+        when(ocr.analyze(any())).thenReturn(new ParsedOrder(List.of(), List.of(), new BigDecimal("1000"), null, null, 0));
+    }
+
+    @Test
+    @DisplayName("07:00에 KISTA 전송이 실패하면 실행 실패로 알리고 20분 뒤 재시도를 예약하며 heartbeat는 보내지 않는다")
+    void kista_failure_schedules_retry() {
+        when(kista.sendOrders(any())).thenThrow(new RuntimeException("Read timed out"));
+
+        scheduler.run();
+
+        verify(notify).notifyKistaFailure(any(), any());
+        verify(notify).notifyApplicationFailure(eq("FIDA scheduler"), isA(KistaException.class));
+        verify(taskScheduler, times(1)).schedule(any(Runnable.class), any(Instant.class));
+        verify(heartbeat, never()).ping();
+    }
+
+    @Test
+    @DisplayName("07:20 재시도에서 KISTA 전송이 성공하면 주문이 전송되고 heartbeat를 1회 보낸다")
+    void retry_sends_orders_when_kista_recovers() {
+        var savedId = UUID.fromString("550e8400-e29b-41d4-a716-446655440000");
+        when(kista.sendOrders(any()))
+                .thenThrow(new RuntimeException("Read timed out"))
+                .thenReturn(savedId);
+        scheduler.run();
+        var retry = ArgumentCaptor.forClass(Runnable.class);
+        verify(taskScheduler).schedule(retry.capture(), any(Instant.class));
+
+        retry.getValue().run();
+
+        verify(kista, times(2)).sendOrders(any());
+        verify(notify).notifyKistaSuccess(any(), eq(savedId));
+        verify(heartbeat, times(1)).ping();
+    }
+}
