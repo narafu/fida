@@ -105,14 +105,15 @@ jobs:
           private-key: ${{ secrets.INFRA_APP_PRIVATE_KEY }}
           owner: narafu
           repositories: kista-infra
-          permission-contents: write   # repository_dispatch
+          # reconcile.yml workflow_dispatch만 — Contents 쓰기(옛 repository_dispatch)는 infra main push(= 무승인 배포)까지 열어 쓰지 않는다
+          permission-actions: write
       # 두 이미지를 매 push 빌드하므로 config·role 모두 이 커밋. roles는 "role=sha" 공백 구분
       - name: dispatch
         env:
           GH_TOKEN: ${{ steps.infra-token.outputs.token }}
           FORCE: ${{ github.event_name == 'workflow_dispatch' && github.event.inputs.force == 'true' }}
         run: |
-          gh api repos/narafu/kista-infra/dispatches -f event_type=deploy \
-            -f "client_payload[app]=fida" -f "client_payload[config]=$GITHUB_SHA" \
-            -f "client_payload[roles]=playwright-server=$GITHUB_SHA fida=$GITHUB_SHA" -f "client_payload[sha]=$GITHUB_SHA" \
-            -f "client_payload[force]=$FORCE"
+          gh api repos/narafu/kista-infra/actions/workflows/reconcile.yml/dispatches -f ref=main \
+            -f "inputs[app]=fida" -f "inputs[config]=$GITHUB_SHA" \
+            -f "inputs[roles]=playwright-server=$GITHUB_SHA fida=$GITHUB_SHA" -f "inputs[sha]=$GITHUB_SHA" \
+            -f "inputs[force]=$FORCE"
