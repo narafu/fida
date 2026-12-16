@@ -1,19 +1,18 @@
 #!/usr/bin/env node
-/**
- * scrape-fanding.js
- * fanding.kr에서 라오어 Privacy 시리즈 최신글의 본문 이미지를 스크린샷으로 추출합니다.
- * FIDA playwright-server(scrape-server.js)에서 execFile로 호출하며, 결과를 JSON으로 stdout 출력합니다.
- *
- * 환경변수:
- *   FANDING_EMAIL    - 로그인 이메일
- *   FANDING_PASSWORD - 로그인 비밀번호
- *
- * 출력 JSON:
- *   { success: true, postTitle, postDate: "YYYY-MM-DD", postUrl, images: [{ base64, mimeType }] }
- *   { success: false, error }
- */
+// scrape-fanding.js
+// fanding.kr에서 라오어 Privacy 시리즈 최신글의 본문 이미지를 원본 바이트로 추출합니다(PNG로 변환).
+// FIDA playwright-server(scrape-server.js)에서 execFile로 호출하며, 결과를 JSON으로 stdout 출력합니다.
+//
+// 환경변수:
+//   FANDING_EMAIL    - 로그인 이메일
+//   FANDING_PASSWORD - 로그인 비밀번호
+//
+// 출력 JSON:
+//   { success: true, postTitle, postDate: "YYYY-MM-DD", postUrl, images: [{ base64, mimeType }] }
+//   { success: false, error }
 
 const { launchBrowser } = require('./browser');
+const { trackImageResponses, readOriginalImages } = require('./post-images');
 
 const EMAIL = process.env.FANDING_EMAIL;
 const PASSWORD = process.env.FANDING_PASSWORD;
@@ -72,6 +71,8 @@ if (!EMAIL || !PASSWORD) {
 
     // ── STEP 4: 게시글 접속 → 이미지 URL 수집 ─────────────────────
     log('STEP 4: 게시글 접속');
+    // 게시글 이동 전에 등록해야 본문 이미지 응답을 놓치지 않는다
+    const imageResponses = await trackImageResponses(page);
     await page.goto(latestPostUrl, { waitUntil: 'networkidle2' });
     await sleep(1000);
 
@@ -103,57 +104,15 @@ if (!EMAIL || !PASSWORD) {
       return editor ? editor.$$('img') : [];
     };
 
-    // ── STEP 4.5: 팝업/모달 닫기 ───────────────────────────────────
-    // 운영 사례(2026-08-14): "오늘의 미션" 알림이 메인 문서가 아니라
-    // /iframe/today-mission-alarm-dialog 별도 iframe에서 렌더링됨 — 최상위 문서에서
-    // document.querySelectorAll('button')으로 아무리 찾아도 항상 못 찾고(닫기 시도 자체가
-    // 매번 no-op), 스크린샷은 화면에 보이는 픽셀을 그대로 캡처하므로 iframe 위 내용이
-    // 매매표 우측 열(현재 보유·현사이클 시작$ 등)을 가려버림. iframe 프레임을 직접 찾아
-    // 그 안의 닫기 버튼을 클릭해야 함
-    const closeMissionPopup = async () => {
-      // iframe이 클릭 사이에 detach되면 evaluateHandle이 "Execution context was destroyed"로
-      // throw할 수 있음 — 팝업 닫기는 best-effort이므로 실패해도 스크린샷 루프를 막지 않는다
-      try {
-        for (let i = 0; i < 3; i++) {
-          const missionFrame = page.frames().find((f) => f.url().includes('today-mission-alarm-dialog'));
-          if (!missionFrame) break;
-          const closeBtnHandle = await missionFrame.evaluateHandle(() =>
-            Array.from(document.querySelectorAll('button')).find((b) => b.textContent.trim() === '닫기') || null
-          );
-          const closeBtn = closeBtnHandle.asElement();
-          if (!closeBtn) {
-            await closeBtnHandle.dispose();
-            break;
-          }
-          await closeBtn.click();
-          await closeBtnHandle.dispose();
-          await sleep(300);
-        }
-      } catch (e) {
-        log(`오늘의 미션 팝업 닫기 실패(무시): ${e.message}`);
-      }
-    };
-    await closeMissionPopup();
-    // 팝업 닫기 후 수집 — 닫기 과정에서 img 노드가 다시 렌더링되면 이전 핸들이 detach됨
     const imgHandles = await findBodyImages();
     if (imgHandles.length === 0) throw new Error('게시글 본문에서 이미지를 찾을 수 없습니다.');
     log(`STEP 4: 이미지 ${imgHandles.length}개 발견`);
 
-    // ── STEP 5: 이미지 요소 스크린샷 (CDN 인증 우회) ───────────────
-    // page.goto로 이미지 URL 직접 접근 시 CDN이 차단하므로
-    // 렌더링된 img 요소를 Puppeteer로 직접 스크린샷
-    log('STEP 5: 이미지 스크린샷 시작');
-    const images = [];
-    for (const handle of imgHandles) {
-      await closeMissionPopup();
-      const buffer = await handle.screenshot({ type: 'png' });
-      images.push({ base64: buffer.toString('base64'), mimeType: 'image/png' });
-    }
-
-    if (images.length === 0) {
-      throw new Error('이미지 스크린샷 실패');
-    }
-    log(`STEP 5: 스크린샷 ${images.length}개 완료`);
+    // ── STEP 5: 이미지 원본 확보 ────────────────────────────────────
+    // 요소 스크린샷 대신 페이지가 받은 원본 응답을 쓴다 — 고정 헤더·팝업 겹침, 레이아웃 변화와 무관 (post-images.js)
+    log('STEP 5: 이미지 원본 확보 시작');
+    const images = await readOriginalImages(browser, page, imgHandles, imageResponses, log);
+    log(`STEP 5: 원본 ${images.length}개 완료`);
 
     await browser.close();
     log('완료');
