@@ -1,2 +1,4 @@
 node_modules
 npm-debug.log
+# 빌드 시 /app/.cache/puppeteer에 받은 브라우저를 로컬 캐시가 덮어쓰지 않게
+.cache

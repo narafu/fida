@@ -14,10 +14,10 @@ async function trackImageResponses(page) {
   page.on('response', (response) => {
     const request = response.request();
     if (request.resourceType() !== 'image') return;
-    responses.set(response.url(), response);
+    responses.set(withoutHash(response.url()), response);
     // 리다이렉트를 거친 경우 img.currentSrc는 최초 URL이므로 그 URL로도 찾을 수 있게 한다
     const [first] = request.redirectChain();
-    if (first) responses.set(first.url(), response);
+    if (first) responses.set(withoutHash(first.url()), response);
   });
   return responses;
 }
@@ -37,7 +37,8 @@ async function readOriginalImages(browser, page, handles, responses, log = () =>
       if (!response) throw new Error(`${label} 원본 응답을 찾지 못함: ${meta.src}`);
       if (!response.ok()) throw new Error(`${label} 원본 응답 HTTP ${response.status()}: ${meta.src}`);
 
-      const png = await toPng(blank, await response.buffer());
+      // content()는 Uint8Array를 준다(puppeteer 23+) — base64 인코딩을 위해 Buffer로 감싼다
+      const png = await toPng(blank, Buffer.from(await response.content()));
       verify(label, png, meta, log);
       images.push({ base64: png.base64, mimeType: 'image/png' });
     }
@@ -49,6 +50,15 @@ async function readOriginalImages(browser, page, handles, responses, log = () =>
 
 const labelOf = (index) => `${index + 1}번째 이미지`;
 
+// 응답과 img를 #fragment 없는 URL로 맞춰 찾는다 — puppeteer 24부터 응답·요청 URL에 fragment가 붙어 나온다
+// 응답 이벤트 리스너에서도 부르므로 던지지 않는다 — 해석 못 하는 URL은 그대로 둔다
+const withoutHash = (href) => {
+  if (!URL.canParse(href)) return href;
+  const url = new URL(href);
+  url.hash = '';
+  return url.href;
+};
+
 // img 로딩이 끝날 때까지 대기 후 원본 URL·크기·화면 표시 크기를 읽는다 (data-fd-*는 Fanding이 기록한 업로드 원본 크기)
 async function waitForLoaded(page, handle, label) {
   try {
@@ -58,11 +68,8 @@ async function waitForLoaded(page, handle, label) {
   }
   const meta = await handle.evaluate((img) => {
     const box = img.getBoundingClientRect();
-    // 응답 URL에는 #fragment가 없으므로 떼고 찾는다
-    const src = new URL(img.currentSrc || img.src);
-    src.hash = '';
     return {
-      src: src.href,
+      src: img.currentSrc || img.src,
       naturalWidth: img.naturalWidth,
       naturalHeight: img.naturalHeight,
       shownWidth: box.width,
@@ -73,7 +80,7 @@ async function waitForLoaded(page, handle, label) {
   });
   // complete는 로딩 실패에도 true가 된다 — 깨진 이미지는 naturalWidth가 0
   if (meta.naturalWidth === 0) throw new Error(`${label} 로딩 실패: ${meta.src}`);
-  return meta;
+  return { ...meta, src: withoutHash(meta.src) };
 }
 
 // 원본 바이트(webp 등)를 디코딩해 PNG로 다시 인코딩 — Gemini 요청이 image/png 고정이라 형식만 바꾼다
