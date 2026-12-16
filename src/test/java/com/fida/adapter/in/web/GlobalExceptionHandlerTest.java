@@ -2,6 +2,7 @@ package com.fida.adapter.in.web;
 
 import com.fida.domain.exception.KistaException;
 import com.fida.domain.exception.OcrException;
+import com.fida.domain.exception.OcrValidationException;
 import com.fida.domain.exception.NotifyException;
 import com.fida.domain.port.out.NotifyPort;
 import org.junit.jupiter.api.DisplayName;
@@ -44,6 +45,18 @@ class GlobalExceptionHandlerTest {
 
         assertThat(detail.getStatus()).isEqualTo(HttpStatus.SERVICE_UNAVAILABLE.value());
         verifyNoInteractions(notifyPort);
+    }
+
+    @Test
+    @DisplayName("OcrValidationException은 KISTA·OCR 장애와 구분해 422로 변환하고 알림을 1회 보낸다")
+    void ocrValidationException_returns_422_and_notifies() {
+        var ex = new OcrValidationException("OCR 결과 검증 실패(KISTA 전송 보류): currentCycleStart가 없거나 0 이하입니다");
+
+        var detail = handler.handleOcrValidation(ex);
+
+        assertThat(detail.getStatus()).isEqualTo(HttpStatus.UNPROCESSABLE_CONTENT.value());
+        assertThat(detail.getDetail()).contains("OCR 결과 검증 실패");
+        verify(notifyPort).notifyApplicationFailure("HTTP OCR validation", ex);
     }
 
     @Test

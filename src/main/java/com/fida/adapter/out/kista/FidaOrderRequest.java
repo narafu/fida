@@ -22,9 +22,6 @@ record FidaOrderRequest(
     public static FidaOrderRequest of(TradingRecord record, String ticker) {
         var parsedOrder = record.order();
 
-        // OCR 파싱 결과가 모순되거나 불완전하면 외부 API까지 보내지 않고 즉시 차단한다.
-        parsedOrder.requireSubmittable();
-
         List<Order> orders = Stream.concat(
                 parsedOrder.buyOrders().stream().map(item -> toOrder(item, Order.OrderDirection.BUY)),
                 parsedOrder.sellOrders().stream().map(item -> toOrder(item, Order.OrderDirection.SELL))
@@ -41,7 +38,7 @@ record FidaOrderRequest(
         );
     }
 
-    // requireSubmittable을 통과한 행만 들어온다 — 가격·수량 기본값 대체 없음
+    // 검증(TradingRecordService가 호출하는 requireSubmittable)을 통과한 행만 들어온다 — 가격·수량 기본값 대체 없음
     private static Order toOrder(OrderItem item, Order.OrderDirection direction) {
         return new Order(Order.OrderType.LIMIT, direction, item.quantity(), item.price());
     }

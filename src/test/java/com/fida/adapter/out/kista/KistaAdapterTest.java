@@ -30,7 +30,6 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.lenient;
 import static org.mockito.Mockito.verify;
-import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 @ExtendWith(MockitoExtension.class)
@@ -136,19 +135,6 @@ class KistaAdapterTest {
     }
 
     @Test
-    @DisplayName("qty가 null·파싱 불가·0이면 0주 주문을 보내지 않고 KISTA 호출 전에 차단한다")
-    void sendOrders_blocks_rows_with_missing_or_unparseable_qty() {
-        for (var badQty : new String[]{null, "N/A", "0"}) {
-            var item = new OrderItem(new BigDecimal("15.00"), badQty);
-
-            assertThatThrownBy(() -> adapter.sendOrders(recordWith(List.of(item), List.of())))
-                    .isInstanceOf(IllegalArgumentException.class)
-                    .hasMessageContaining("가격·수량");
-        }
-        verifyNoInteractions(restTemplate);
-    }
-
-    @Test
     @DisplayName("qty가 \"ALL\"이면 quantity=null이 된다")
     void sendOrders_qty_jeonbu_becomes_null() {
         var jeonbu = new OrderItem(new BigDecimal("15.00"), "ALL");
@@ -157,36 +143,6 @@ class KistaAdapterTest {
         var req = capturedRequest();
 
         assertThat(req.orders().get(0).quantity()).isNull();
-    }
-
-    @Test
-    @DisplayName("price가 null이면 0원 주문을 보내지 않고 KISTA 호출 전에 차단한다")
-    void sendOrders_blocks_rows_with_missing_price() {
-        var nullPrice = new OrderItem(null, "5");
-
-        assertThatThrownBy(() -> adapter.sendOrders(recordWith(List.of(), List.of(nullPrice), DEFAULT_CYCLE_START, null, new BigDecimal("15.00"), 5)))
-                .isInstanceOf(IllegalArgumentException.class)
-                .hasMessageContaining("가격·수량");
-        verifyNoInteractions(restTemplate);
-    }
-
-    @Test
-    @DisplayName("currentCycleStart가 null이면 IllegalArgumentException을 던진다")
-    void sendOrders_throws_when_current_cycle_start_is_null() {
-        assertThatThrownBy(() -> adapter.sendOrders(recordWith(List.of(), List.of(), null, null, null, 0)))
-                .isInstanceOf(IllegalArgumentException.class)
-                .hasMessageContaining("currentCycleStart");
-    }
-
-    @Test
-    @DisplayName("holdings가 0인데 SELL 주문이 있으면 KISTA 전송 전에 IllegalArgumentException을 던진다")
-    void sendOrders_throws_when_sell_exists_without_holdings() {
-        var sell = new OrderItem(new BigDecimal("39.73"), "ALL");
-
-        assertThatThrownBy(() -> adapter.sendOrders(recordWith(List.of(), List.of(sell), DEFAULT_CYCLE_START, null, new BigDecimal("35.564"), 0)))
-                .isInstanceOf(IllegalArgumentException.class)
-                .hasMessageContaining("holdings")
-                .hasMessageContaining("SELL");
     }
 
     @Test

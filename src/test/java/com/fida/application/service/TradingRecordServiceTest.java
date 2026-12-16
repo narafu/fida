@@ -1,6 +1,8 @@
 package com.fida.application.service;
 
 import com.fida.domain.exception.KistaException;
+import com.fida.domain.exception.OcrValidationException;
+import com.fida.domain.model.OrderItem;
 import com.fida.domain.model.ParsedOrder;
 import com.fida.domain.model.ScrapedPost;
 import com.fida.domain.model.TradingRecord;
@@ -16,6 +18,7 @@ import org.mockito.ArgumentCaptor;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 
+import java.math.BigDecimal;
 import java.time.LocalDate;
 import java.util.List;
 import java.util.UUID;
@@ -38,7 +41,10 @@ class TradingRecordServiceTest {
     private final ScrapedPost samplePost = new ScrapedPost(
             "매매표", LocalDate.of(2024, 1, 15), "https://fanding.kr/1", List.of(new byte[]{1}));
     private final ParsedOrder sampleOrder = new ParsedOrder(
-            List.of(), List.of(), null, null, null, 0);
+            List.of(), List.of(), new BigDecimal("1000"), null, null, 0);
+    // 가격을 못 읽은 매도 행이 섞인 불완전한 OCR 결과
+    private final ParsedOrder incompleteOrder = new ParsedOrder(
+            List.of(), List.of(new OrderItem(null, "5")), new BigDecimal("1000"), null, null, 5);
     private final UUID sampleKistaId = UUID.fromString("550e8400-e29b-41d4-a716-446655440000");
 
     @Test
@@ -209,5 +215,34 @@ class TradingRecordServiceTest {
         assertThatThrownBy(service::process).isSameAs(sheetError);
 
         assertThat(sheetError.getSuppressed()).singleElement().isInstanceOf(KistaException.class);
+    }
+
+    @Test
+    @DisplayName("OCR 결과가 불완전하면 KISTA를 호출하지 않고 KISTA 실패가 아닌 OcrValidationException을 전파한다")
+    void process_blocks_incomplete_order_before_kista() {
+        when(scraperPort.scrape()).thenReturn(samplePost);
+        when(ocrPort.analyze(any())).thenReturn(incompleteOrder);
+        var service = new TradingRecordService(scraperPort, ocrPort, sheetPort, notifyPort, kistaPort);
+
+        assertThatThrownBy(service::process)
+                .isInstanceOf(OcrValidationException.class)
+                .hasMessageContaining("가격·수량");
+
+        verifyNoInteractions(kistaPort);
+        verify(notifyPort, never()).notifyKistaFailure(any(), any());
+        verify(notifyPort, never()).notifyKistaSuccess(any(), any());
+    }
+
+    @Test
+    @DisplayName("OCR 결과 검증 실패여도 시트 기록과 매매 알림은 지금처럼 수행한다")
+    void process_still_updates_sheet_and_notifies_when_validation_fails() {
+        when(scraperPort.scrape()).thenReturn(samplePost);
+        when(ocrPort.analyze(any())).thenReturn(incompleteOrder);
+        var service = new TradingRecordService(scraperPort, ocrPort, sheetPort, notifyPort, kistaPort);
+
+        assertThatThrownBy(service::process).isInstanceOf(OcrValidationException.class);
+
+        verify(sheetPort).update(any(TradingRecord.class));
+        verify(notifyPort).notify(any(TradingRecord.class));
     }
 }

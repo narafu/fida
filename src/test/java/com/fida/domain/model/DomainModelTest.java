@@ -1,5 +1,6 @@
 package com.fida.domain.model;
 
+import com.fida.domain.exception.OcrValidationException;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 
@@ -111,9 +112,9 @@ class DomainModelTest {
         var noQty = new OrderItem(new BigDecimal("26.30"), null);
         var noPrice = new OrderItem(null, "ALL");
         assertThatThrownBy(() -> new ParsedOrder(List.of(ok, noQty), List.of(), BigDecimal.TEN, null, null, 0).requireSubmittable())
-                .isInstanceOf(IllegalArgumentException.class).hasMessageContaining("가격·수량");
+                .isInstanceOf(OcrValidationException.class).hasMessageContaining("가격·수량");
         assertThatThrownBy(() -> new ParsedOrder(List.of(ok), List.of(noPrice), BigDecimal.TEN, null, null, 5).requireSubmittable())
-                .isInstanceOf(IllegalArgumentException.class).hasMessageContaining("가격·수량");
+                .isInstanceOf(OcrValidationException.class).hasMessageContaining("가격·수량");
         new ParsedOrder(List.of(ok), List.of(new OrderItem(new BigDecimal("26.64"), "ALL")), BigDecimal.TEN, null, null, 5).requireSubmittable();
     }
 
@@ -122,11 +123,11 @@ class DomainModelTest {
     void parsedOrder_requireSubmittable() {
         var sell = List.of(new OrderItem(new BigDecimal("1"), "1"));
         assertThatThrownBy(() -> new ParsedOrder(List.of(), List.of(), null, null, null, 1).requireSubmittable())
-                .isInstanceOf(IllegalArgumentException.class).hasMessageContaining("currentCycleStart");
+                .isInstanceOf(OcrValidationException.class).hasMessageContaining("currentCycleStart");
         assertThatThrownBy(() -> new ParsedOrder(List.of(), List.of(), BigDecimal.ZERO, null, null, 1).requireSubmittable())
-                .isInstanceOf(IllegalArgumentException.class).hasMessageContaining("currentCycleStart");
+                .isInstanceOf(OcrValidationException.class).hasMessageContaining("currentCycleStart");
         assertThatThrownBy(() -> new ParsedOrder(List.of(), sell, BigDecimal.TEN, null, null, 0).requireSubmittable())
-                .isInstanceOf(IllegalArgumentException.class).hasMessageContaining("holdings=0");
+                .isInstanceOf(OcrValidationException.class).hasMessageContaining("holdings=0");
         new ParsedOrder(List.of(), sell, BigDecimal.TEN, null, null, 1).requireSubmittable();
     }
 }

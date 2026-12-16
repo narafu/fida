@@ -3,6 +3,8 @@ package com.fida.pipeline;
 import com.fida.adapter.in.schedule.FandingScheduler;
 import com.fida.application.service.TradingRecordService;
 import com.fida.domain.exception.KistaException;
+import com.fida.domain.exception.OcrValidationException;
+import com.fida.domain.model.OrderItem;
 import com.fida.domain.model.ParsedOrder;
 import com.fida.domain.model.ScrapedPost;
 import com.fida.domain.port.out.HeartbeatPort;
@@ -30,6 +32,7 @@ import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 // 회귀(2026-12 점검 1순위): 07:00 실행에서 KISTA가 응답하지 않으면 예외가 삼켜져 07:20 재시도가 돌지 않던 문제
@@ -86,5 +89,21 @@ class KistaFailureRetryTest {
         verify(kista, times(2)).sendOrders(any());
         verify(notify).notifyKistaSuccess(any(), eq(savedId));
         verify(heartbeat, times(1)).ping();
+    }
+
+    @Test
+    @DisplayName("OCR 결과가 불완전하면 KISTA를 호출하지 않고 OCR 검증 실패로 알리며 07:20 재시도를 예약한다")
+    void incomplete_ocr_result_schedules_retry_without_kista() {
+        var incomplete = new ParsedOrder(List.of(new OrderItem(new BigDecimal("26.10"), null)), List.of(),
+                new BigDecimal("1000"), null, null, 0);
+        when(ocr.analyze(any())).thenReturn(incomplete);
+
+        scheduler.run();
+
+        verifyNoInteractions(kista);
+        verify(notify, never()).notifyKistaFailure(any(), any());
+        verify(notify).notifyApplicationFailure(eq("FIDA scheduler"), isA(OcrValidationException.class));
+        verify(taskScheduler, times(1)).schedule(any(Runnable.class), any(Instant.class));
+        verify(heartbeat, never()).ping();
     }
 }

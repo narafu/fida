@@ -10,6 +10,7 @@ import com.fida.adapter.out.ocr.GeminiResponseParser.GeminiOrderResult;
 import com.fida.adapter.out.ocr.GeminiResponseParser.LabeledValue;
 import com.fida.adapter.out.ocr.GeminiResponseParser.OrderTable;
 import com.fida.domain.exception.OcrException;
+import com.fida.domain.exception.OcrValidationException;
 import com.fida.domain.model.OrderItem;
 import com.fida.domain.model.ParsedOrder;
 import org.junit.jupiter.api.DisplayName;
@@ -426,7 +427,7 @@ class OcrReplayRunner {
         try {
             order.requireSubmittable();
             return true;
-        } catch (IllegalArgumentException e) {
+        } catch (OcrValidationException e) {
             return false;
         }
     }

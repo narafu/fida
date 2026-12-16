@@ -3,6 +3,7 @@ package com.fida.adapter.in.web;
 import tools.jackson.databind.json.JsonMapper;
 import com.fida.domain.exception.KistaException;
 import com.fida.domain.exception.OcrException;
+import com.fida.domain.exception.OcrValidationException;
 import com.fida.domain.exception.ScraperException;
 import com.fida.domain.exception.SheetException;
 import com.fida.domain.exception.NotifyException;
@@ -52,6 +53,16 @@ public class GlobalExceptionHandler {
         notifyPort.notifyApplicationFailure("HTTP internal state", ex);
         ProblemDetail detail = ProblemDetail.forStatusAndDetail(HttpStatus.INTERNAL_SERVER_ERROR, ex.getMessage());
         detail.setTitle("Internal State Error");
+        return detail;
+    }
+
+    // OCR 결과 검증 실패 — 외부 장애가 아닌 처리 불가 데이터라 422. 앞단에서 알린 곳이 없어 여기서 알림
+    @ExceptionHandler(OcrValidationException.class)
+    public ProblemDetail handleOcrValidation(OcrValidationException ex) {
+        log.warn("OcrValidationException: {}", ex.getMessage());
+        notifyPort.notifyApplicationFailure("HTTP OCR validation", ex);
+        ProblemDetail detail = ProblemDetail.forStatusAndDetail(HttpStatus.UNPROCESSABLE_CONTENT, ex.getMessage());
+        detail.setTitle("OCR Result Invalid");
         return detail;
     }
 
