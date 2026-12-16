@@ -76,8 +76,6 @@ sudo chown -R 100:101 /opt/fida/.fida-state
 
 긴급 배포는 Actions `Server Deploy` workflow_dispatch에서 `force=true`(pre-apply hook 생략).
 
-**선행 조건(workflow_dispatch 전환)**: 이 방식의 배포 요청은 kista-infra `improve/selected`(`reconcile.yml` `workflow_dispatch`에 `sha` 입력 추가)가 main에 머지되고, `kista-infra-dispatch` App에 Actions write를 추가해 설치 승인까지 끝난 뒤에만 성공한다. 그 전에 main에 들어가면 이미지 push까지는 되지만 `deploy` 잡이 422(`Unexpected inputs`) 또는 403·토큰 발급 실패로 끝나고 서버에는 적용되지 않는다 — 선행 조건을 갖춘 뒤 그 run을 Re-run하면 된다. App의 Contents write는 kista-api·kista-ui·fida 모두 새 방식으로 배포가 성공한 뒤에 뺀다.
-
 ## 수동 트리거
 
 Caddy는 `/actuator/health`만 외부에 공개하고 나머지 경로는 404를 반환한다(주문 트리거·swagger 무인증 노출 차단). 수동 실행은 서버에서 컨테이너 내부로 호출한다:
