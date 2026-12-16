@@ -25,7 +25,8 @@ repositories {
 
 dependencies {
     // Spring Boot Core
-    implementation(libs.spring.boot.starter.web)
+    implementation(libs.spring.boot.starter.webmvc)
+    implementation(libs.spring.boot.starter.restclient)
     implementation(libs.spring.boot.starter.actuator)
 
     // Google Sheets & Auth
@@ -40,7 +41,7 @@ dependencies {
     testAnnotationProcessor(libs.lombok)
 
     // Testing
-    testImplementation(libs.spring.boot.starter.test)
+    testImplementation(libs.spring.boot.starter.webmvc.test)
     testImplementation(libs.archunit.junit5)
 }
 

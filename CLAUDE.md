@@ -51,7 +51,7 @@ playwright-server/    ← Node.js 사이드카 (Java로 이식 금지)
 - KISTA 전송 실패도 실행 실패다 — 전용 실패 알림 후 `KistaException`으로 전파해 07:20 재시도를 탄다 (삼키면 재시도가 돌지 않아 그날 주문이 빠진다, 2026-12 수정)
 - Gemini 모델 `gemini-3.8-flash` (2026-12-13 보관 이미지 21건 재생 비교로 선택, `fable-review/findings/06`). 바꾸려면 같은 재생 비교를 다시 돌린 뒤
 - Google Sheets 셀 범위 고정: `A1, C2:D4, C5:D7, A8, C8, D8`. **A8 = "현사이클 시작"**(`current_cycle_start`) — "잔금"과 혼동 금지
-- springdoc 2.7.0+ 유지 — 2.6.x는 Spring Framework 6.2와 `NoSuchMethodError: ControllerAdviceBean` 충돌
+- Spring Boot 4.2 + springdoc 3.x 조합 유지 — springdoc 메이저는 Boot 메이저와 맞춘다(2.x는 Boot 3 전용). Jackson 3(`tools.jackson`), 직접 만드는 매퍼는 `JsonMapper.builderWithJackson2Defaults()`로 기존 파싱 동작 유지
 - Lombok `@Value` 설정 필드는 **non-final** — `final`+`@Value`는 CI에서 `No qualifying bean of type 'String'`. 테스트에서는 `ReflectionTestUtils.setField`로 값 주입
 - Mockito로 `RestTemplate.postForObject` 스텁 시 URL 매처는 `any()` 대신 `anyString()` (varargs 오버로드)
 - 서브에이전트가 Java import를 고치며 BOM을 넣어 `compileJava`가 깨진 사례가 있다. 일괄 제거: `grep -rl $'\xef\xbb\xbf' src --include="*.java" | while read f; do sed -i '' '1s/^\xef\xbb\xbf//' "$f"; done`

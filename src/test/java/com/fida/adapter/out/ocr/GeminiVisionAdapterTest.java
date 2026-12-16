@@ -1,7 +1,6 @@
 package com.fida.adapter.out.ocr;
 
-import com.fasterxml.jackson.core.JsonProcessingException;
-import com.fasterxml.jackson.databind.ObjectMapper;
+import tools.jackson.databind.json.JsonMapper;
 import com.fida.domain.exception.OcrException;
 import com.fida.domain.model.ParsedOrder;
 import com.fida.domain.port.out.NotifyPort;
@@ -40,7 +39,7 @@ class GeminiVisionAdapterTest {
     private static final String GEMINI_ENDPOINT =
             "https://generativelanguage.googleapis.com/v1beta/models/gemini-3.8-flash:generateContent";
 
-    private static final ObjectMapper OBJECT_MAPPER = new ObjectMapper(); // 픽스처 → 응답 봉투 직렬화
+    private static final JsonMapper OBJECT_MAPPER = new JsonMapper(); // 픽스처 → 응답 봉투 직렬화
 
     private RestTemplate restTemplate;
     private MockRestServiceServer mockServer;
@@ -91,17 +90,13 @@ class GeminiVisionAdapterTest {
 
     // 픽스처 본문을 Gemini generateContent 응답 봉투로 감싼다
     private static String envelope(String fixture) {
-        try {
-            return OBJECT_MAPPER.writeValueAsString(Map.of("candidates", List.of(
-                    Map.of("content", Map.of("parts", List.of(Map.of("text", OcrFixtures.load(fixture))))))));
-        } catch (JsonProcessingException e) {
-            throw new IllegalStateException(e);
-        }
+        return OBJECT_MAPPER.writeValueAsString(Map.of("candidates", List.of(
+                Map.of("content", Map.of("parts", List.of(Map.of("text", OcrFixtures.load(fixture))))))));
     }
 
     @Test
     @DisplayName("생각 파트는 빼고 여러 텍스트 파트를 이어 파싱한다")
-    void analyze_skips_thought_parts_and_joins_text_parts() throws JsonProcessingException {
+    void analyze_skips_thought_parts_and_joins_text_parts() {
         String json = OcrFixtures.load("fenced-empty");
         int mid = json.length() / 2;
         String geminiJson = OBJECT_MAPPER.writeValueAsString(Map.of("candidates", List.of(

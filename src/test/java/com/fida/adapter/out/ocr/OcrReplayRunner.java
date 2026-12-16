@@ -2,10 +2,10 @@ package com.fida.adapter.out.ocr;
 
 import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
 import com.fasterxml.jackson.annotation.JsonProperty;
-import com.fasterxml.jackson.core.type.TypeReference;
-import com.fasterxml.jackson.databind.JsonNode;
-import com.fasterxml.jackson.databind.ObjectMapper;
-import com.fasterxml.jackson.databind.SerializationFeature;
+import tools.jackson.core.type.TypeReference;
+import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.json.JsonMapper;
+import tools.jackson.databind.SerializationFeature;
 import com.fida.adapter.out.ocr.GeminiResponseParser.GeminiOrderResult;
 import com.fida.adapter.out.ocr.GeminiResponseParser.LabeledValue;
 import com.fida.adapter.out.ocr.GeminiResponseParser.OrderTable;
@@ -54,7 +54,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 class OcrReplayRunner {
 
     private static final String ENDPOINT = "https://generativelanguage.googleapis.com/v1beta/models/%s:generateContent";
-    private static final ObjectMapper MAPPER = new ObjectMapper().enable(SerializationFeature.INDENT_OUTPUT);
+    private static final JsonMapper MAPPER = JsonMapper.builder().enable(SerializationFeature.INDENT_OUTPUT).build();
     // 비교하는 최종 ParsedOrder 필드 (KISTA 전송 입력과 같은 범위)
     private static final List<String> FIELDS =
             List.of("buy", "sell", "currentCycleStart", "realizedPnl", "avgPrice", "holdings");
@@ -405,7 +405,7 @@ class OcrReplayRunner {
 
     // 행 전용 응답을 라벨로 골라 현행 DTO에 채운다 — 현사이클 시작·실현수익은 Reconciler가 행에서 직접 고른다
     static GeminiOrderResult fromRows(String text) throws IOException {
-        RowsResult rows = new ObjectMapper().readValue(text.trim(), RowsResult.class);
+        RowsResult rows = new JsonMapper().readValue(text.trim(), RowsResult.class);
         return new GeminiOrderResult(rows.orderTables(), null,
                 findValue(rows.capitalRows(), "시작원금"), rows.capitalRows(), rows.performanceRows(), null,
                 findValue(rows.performanceRows(), "평단"),
@@ -479,7 +479,7 @@ class OcrReplayRunner {
     private static Map<String, String> readExpected(Path out, String key) throws IOException {
         Path file = out.resolve("expected").resolve(key + ".json");
         if (!Files.exists(file)) return null;
-        return new ObjectMapper().readValue(file.toFile(), new TypeReference<LinkedHashMap<String, String>>() {});
+        return new JsonMapper().readValue(file.toFile(), new TypeReference<LinkedHashMap<String, String>>() {});
     }
 
     // 결과가 갈리거나 기준이 없는 사례만 템플릿을 만든다 — 이미지로 확인해 고친 뒤 expected/로 옮기면 기준이 된다

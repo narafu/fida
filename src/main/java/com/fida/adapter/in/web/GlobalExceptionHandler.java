@@ -1,7 +1,6 @@
 package com.fida.adapter.in.web;
 
-import com.fasterxml.jackson.databind.JsonNode;
-import com.fasterxml.jackson.databind.ObjectMapper;
+import tools.jackson.databind.json.JsonMapper;
 import com.fida.domain.exception.KistaException;
 import com.fida.domain.exception.OcrException;
 import com.fida.domain.exception.ScraperException;
@@ -74,7 +73,7 @@ public class GlobalExceptionHandler {
         return detail;
     }
 
-    private static final ObjectMapper objectMapper = new ObjectMapper();
+    private static final JsonMapper objectMapper = JsonMapper.builderWithJackson2Defaults().build();
 
     // 외부 API(KISTA·Gemini 등)가 4xx/5xx를 반환한 경우 — 응답 바디 전체를 JSON으로 포함
     @ExceptionHandler(HttpStatusCodeException.class)

@@ -13,7 +13,8 @@ import org.mockito.ArgumentCaptor;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.http.HttpEntity;
-import org.springframework.http.converter.json.Jackson2ObjectMapperBuilder;
+import tools.jackson.databind.DeserializationFeature;
+import tools.jackson.databind.json.JsonMapper;
 import org.springframework.test.util.ReflectionTestUtils;
 import org.springframework.web.client.RestTemplate;
 
@@ -252,7 +253,7 @@ class KistaAdapterTest {
                 """.formatted(SAVED_ID);
 
         // RestTemplate 컨버터와 같은 Boot 기본 설정(unknown 프로퍼티 무시)으로 역직렬화
-        var mapper = Jackson2ObjectMapperBuilder.json().build();
+        var mapper = JsonMapper.builder().disable(DeserializationFeature.FAIL_ON_UNKNOWN_PROPERTIES).build();
 
         assertThat(mapper.readValue(json, KistaOrderResponse.class).id()).isEqualTo(SAVED_ID);
     }

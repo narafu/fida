@@ -1,6 +1,6 @@
 package com.fida.adapter.out.ocr;
 
-import com.fasterxml.jackson.databind.ObjectMapper;
+import tools.jackson.databind.json.JsonMapper;
 import com.fida.domain.model.ParsedOrder;
 import com.fida.domain.port.out.NotifyPort;
 import org.junit.jupiter.api.DisplayName;
@@ -82,7 +82,7 @@ class OcrArchiveTest {
         GeminiClient client = new GeminiClient(restTemplate, notifyPort);
         ReflectionTestUtils.setField(client, "apiKey", "k");
         var adapter = new GeminiVisionAdapter(client, notifyPort, archiveAt(blocker.resolve("sub")));
-        String body = new ObjectMapper().writeValueAsString(Map.of("candidates", List.of(
+        String body = new JsonMapper().writeValueAsString(Map.of("candidates", List.of(
                 Map.of("content", Map.of("parts", List.of(Map.of("text", OcrFixtures.load("fenced-empty"))))))));
         server.expect(org.springframework.test.web.client.match.MockRestRequestMatchers.anything())
                 .andRespond(withSuccess(body, MediaType.APPLICATION_JSON));

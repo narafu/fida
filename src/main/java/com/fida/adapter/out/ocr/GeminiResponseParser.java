@@ -2,10 +2,10 @@ package com.fida.adapter.out.ocr;
 
 import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
 import com.fasterxml.jackson.annotation.JsonProperty;
-import com.fasterxml.jackson.core.JsonLocation;
-import com.fasterxml.jackson.core.JsonProcessingException;
-import com.fasterxml.jackson.databind.ObjectMapper;
-import com.fasterxml.jackson.databind.annotation.JsonDeserialize;
+import tools.jackson.core.JacksonException;
+import tools.jackson.core.TokenStreamLocation;
+import tools.jackson.databind.annotation.JsonDeserialize;
+import tools.jackson.databind.json.JsonMapper;
 import com.fida.common.CommaBigDecimalDeserializer;
 import com.fida.domain.exception.OcrException;
 import lombok.extern.slf4j.Slf4j;
@@ -21,7 +21,8 @@ final class GeminiResponseParser {
 
     private static final Pattern JSON_FENCE = Pattern.compile("```(?:json)?\\s*([\\s\\S]*?)```");
     private static final Pattern KOREAN_IN_NUMBER = Pattern.compile("(:\\s*-?\\d[\\d,.]*)([가-힣]+)");
-    private static final ObjectMapper objectMapper = new ObjectMapper();
+    // Jackson 3 기본값(후행 토큰 실패 등) 대신 Jackson 2 시절 기본값 유지 — 이전 파싱 동작과 동일하게
+    private static final JsonMapper objectMapper = JsonMapper.builderWithJackson2Defaults().build();
 
     private GeminiResponseParser() {}
 
@@ -35,7 +36,7 @@ final class GeminiResponseParser {
             GeminiOrderResult raw = objectMapper.readValue(jsonStr, GeminiOrderResult.class);
             log.info(raw.toString());
             return raw;
-        } catch (JsonProcessingException e) {
+        } catch (JacksonException e) {
             log.error("Gemini JSON 파싱 실패 — 원문 응답:\n{}", text, e);
             // 텔레그램 알림에서 실패 원인·위치를 바로 확인할 수 있도록 Jackson 원인을 응답 앞부분보다 먼저 노출
             throw new GeminiJsonParseException("Gemini JSON 파싱 실패: " + describe(e)
@@ -56,8 +57,8 @@ final class GeminiResponseParser {
     }
 
     // Jackson 예외에서 원인 메시지 + 줄/열 위치만 추출 (전체 스택·소스 덤프 제외)
-    private static String describe(JsonProcessingException e) {
-        JsonLocation loc = e.getLocation();
+    private static String describe(JacksonException e) {
+        TokenStreamLocation loc = e.getLocation();
         String where = loc != null ? " (line " + loc.getLineNr() + ", column " + loc.getColumnNr() + ")" : "";
         return e.getOriginalMessage() + where;
     }
