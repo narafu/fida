@@ -70,11 +70,13 @@ sudo chown -R 100:101 /opt/fida/.fida-state
 
 1. `main` push → 테스트
 2. arm64 이미지 2개(`fida`, `fida-playwright-server`) 빌드 → GHCR push (SHA 태그)
-3. kista-infra로 `repository_dispatch(deploy)` — `roles=playwright-server=<sha> fida=<sha>`
+3. kista-infra `reconcile.yml`에 `workflow_dispatch`(ref main, inputs `app`·`config`·`roles`·`sha`·`force`) — `roles=playwright-server=<sha> fida=<sha>`. 토큰은 GitHub App `kista-infra-dispatch`의 Actions 쓰기 권한만 받는다(Contents 쓰기는 infra main push = 무승인 배포까지 열어 쓰지 않는다)
 4. infra reconcile.yml: pre-apply hook(배포 금지 창) → bundle 업로드 → `reconcile.sh fida <id>` (role별 stop-first 교체·헬스 게이트, 실패 시 이전 release로 자동 롤백) → Caddy 스니펫 설치·reload
 5. 결과는 이 레포 커밋의 status `deploy/production`
 
 긴급 배포는 Actions `Server Deploy` workflow_dispatch에서 `force=true`(pre-apply hook 생략).
+
+**선행 조건(workflow_dispatch 전환)**: 이 방식의 배포 요청은 kista-infra `improve/selected`(`reconcile.yml` `workflow_dispatch`에 `sha` 입력 추가)가 main에 머지되고, `kista-infra-dispatch` App에 Actions write를 추가해 설치 승인까지 끝난 뒤에만 성공한다. 그 전에 main에 들어가면 이미지 push까지는 되지만 `deploy` 잡이 422(`Unexpected inputs`) 또는 403·토큰 발급 실패로 끝나고 서버에는 적용되지 않는다 — 선행 조건을 갖춘 뒤 그 run을 Re-run하면 된다. App의 Contents write는 kista-api·kista-ui·fida 모두 새 방식으로 배포가 성공한 뒤에 뺀다.
 
 ## 수동 트리거
 
