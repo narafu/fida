@@ -5,12 +5,11 @@ import com.fida.domain.model.ScrapedPost;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
-import org.springframework.boot.restclient.RestTemplateBuilder;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
 import org.springframework.test.util.ReflectionTestUtils;
 import org.springframework.test.web.client.MockRestServiceServer;
-import org.springframework.web.client.RestTemplate;
+import org.springframework.web.client.RestClient;
 
 import java.time.LocalDate;
 import java.util.Base64;
@@ -27,15 +26,14 @@ class FandingScraperAdapterTest {
 
     private static final String SCRAPER_URL = "http://playwright-server:3000/scrape";
 
-    private RestTemplate restTemplate;
     private MockRestServiceServer mockServer;
     private FandingScraperAdapter adapter;
 
     @BeforeEach
     void setUp() {
-        restTemplate = new RestTemplateBuilder().build();
-        mockServer = MockRestServiceServer.createServer(restTemplate);
-        adapter = new FandingScraperAdapter(restTemplate);
+        var builder = RestClient.builder();
+        mockServer = MockRestServiceServer.bindTo(builder).build();
+        adapter = new FandingScraperAdapter(builder.build());
         ReflectionTestUtils.setField(adapter, "scraperUrl", SCRAPER_URL);
     }
 

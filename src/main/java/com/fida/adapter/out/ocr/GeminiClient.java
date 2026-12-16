@@ -6,15 +6,13 @@ import com.fida.domain.port.out.NotifyPort;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Value;
-import org.springframework.http.HttpEntity;
-import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
 import org.springframework.stereotype.Component;
 import org.springframework.web.client.HttpClientErrorException;
 import org.springframework.web.client.HttpServerErrorException;
+import org.springframework.web.client.RestClient;
 import org.springframework.web.client.RestClientException;
-import org.springframework.web.client.RestTemplate;
 
 import java.util.ArrayList;
 import java.util.Base64;
@@ -76,7 +74,7 @@ class GeminiClient {
             - cumulative_qty: 정확히 "누적개수" 라벨 행의 값(양수 정수). "N 배수 예시" 섹션에도 누적개수가 표시되는 경우가 있으나 그 섹션은 무시. "누적개수" 라벨이 없으면 반드시 null — "누적실현수익" 등 금액 행의 숫자를 대신 쓰지 말 것
             - buy_qty: 정확히 "매수개수" 라벨 행의 값. 음수일 수 있음. 없으면 null""";
 
-    private final RestTemplate restTemplate; // Gemini HTTP 호출
+    private final RestClient restClient; // Gemini HTTP 호출 (공용 빈 RestClientConfig)
     private final NotifyPort notifyPort; // 오류 알림
     @Value("${gemini.api-key}")
     private String apiKey; // Gemini API 키
@@ -87,7 +85,14 @@ class GeminiClient {
         logImageDiagnostics(images);
         GeminiResponse response;
         try {
-            response = restTemplate.postForObject(ENDPOINT, buildEntity(images), GeminiResponse.class);
+            // API 키는 헤더로 전송 — URL 쿼리에 두면 RestClientException 메시지에 포함돼 로그·텔레그램으로 유출됨
+            response = restClient.post()
+                    .uri(ENDPOINT)
+                    .contentType(MediaType.APPLICATION_JSON)
+                    .header("x-goog-api-key", apiKey)
+                    .body(buildRequest(images))
+                    .retrieve()
+                    .body(GeminiResponse.class);
         } catch (HttpClientErrorException.TooManyRequests e) {
             // 유료 키의 분당 한도·지출 한도 초과나 선불 잔액 소진 — 네트워크 장애가 아니므로 원인을 명확히 노출
             log.warn("Gemini API 한도 초과 (429): {}", e.getResponseBodyAsString());
@@ -115,14 +120,6 @@ class GeminiClient {
             throw e;
         }
         return text;
-    }
-
-    private HttpEntity<Object> buildEntity(List<byte[]> images) {
-        HttpHeaders headers = new HttpHeaders();
-        headers.setContentType(MediaType.APPLICATION_JSON);
-        // API 키는 헤더로 전송 — URL 쿼리에 두면 RestClientException 메시지에 포함돼 로그·텔레그램으로 유출됨
-        headers.set("x-goog-api-key", apiKey);
-        return new HttpEntity<>(buildRequest(images), headers);
     }
 
     private Object buildRequest(List<byte[]> images) {

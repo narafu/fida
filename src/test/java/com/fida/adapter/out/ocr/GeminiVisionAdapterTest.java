@@ -11,7 +11,7 @@ import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
 import org.springframework.test.util.ReflectionTestUtils;
 import org.springframework.test.web.client.MockRestServiceServer;
-import org.springframework.web.client.RestTemplate;
+import org.springframework.web.client.RestClient;
 
 import java.math.BigDecimal;
 import java.util.List;
@@ -41,17 +41,16 @@ class GeminiVisionAdapterTest {
 
     private static final JsonMapper OBJECT_MAPPER = new JsonMapper(); // 픽스처 → 응답 봉투 직렬화
 
-    private RestTemplate restTemplate;
     private MockRestServiceServer mockServer;
     private NotifyPort notifyPort;
     private GeminiVisionAdapter adapter;
 
     @BeforeEach
     void setUp() {
-        restTemplate = new RestTemplate();
-        mockServer = MockRestServiceServer.createServer(restTemplate);
+        var builder = RestClient.builder();
+        mockServer = MockRestServiceServer.bindTo(builder).build();
         notifyPort = mock(NotifyPort.class);
-        GeminiClient client = new GeminiClient(restTemplate, notifyPort);
+        GeminiClient client = new GeminiClient(builder.build(), notifyPort);
         ReflectionTestUtils.setField(client, "apiKey", API_KEY);
         adapter = new GeminiVisionAdapter(client, notifyPort, mock(OcrArchive.class));
         ReflectionTestUtils.setField(adapter, "retryDelayMs", 0L); // 테스트에서 대기 시간 제거

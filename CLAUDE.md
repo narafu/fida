@@ -46,7 +46,7 @@ playwright-server/    ← Node.js 사이드카 (Java로 이식 금지)
 ## Key Constraints
 
 - 서버 포트 **7070** (KISTA가 8080 사용). Dockerfile `EXPOSE`, compose healthcheck도 7070
-- DB 없음 (JPA/DataSource 추가 금지), HTTP는 RestTemplate 전용 (WebClient 금지)
+- DB 없음 (JPA/DataSource 추가 금지), HTTP는 RestClient 전용 (RestTemplate·WebClient 금지 — RestTemplate은 Spring Framework 7.1에서 제거 예정). 빈은 `RestClientConfig`의 `restClient`(공용, read 120s)·`scraperRestClient`(스크래핑, read 180s)이고 필드명으로 골라 주입
 - 스케줄 화~토 07:00 KST (`cron = "0 0 7 * * TUE-SAT"`, 변경 금지). 정식 실행 경로는 OCI 상시 서버의 `FandingScheduler`
 - KISTA 전송 실패도 실행 실패다 — `KistaException`으로 전파해 07:20 재시도를 탄다 (삼키면 재시도가 돌지 않아 그날 주문이 빠진다, 2026-12 수정). OCR 결과 검증 실패(`OcrValidationException`)는 KISTA 실패와 구분하되 똑같이 재시도를 탄다
 - 실패 알림은 호출 최상위 한 곳에서만 보낸다: 스케줄 실행은 `FandingScheduler`, 수동 트리거는 `GlobalExceptionHandler`. 서비스·어댑터에 단계별 실패 알림을 추가하지 않는다 (예외: Gemini 오류 알림은 `GeminiClient`·`GeminiVisionAdapter`가 보낸다)
@@ -54,6 +54,6 @@ playwright-server/    ← Node.js 사이드카 (Java로 이식 금지)
 - Google Sheets 셀 범위 고정: `A1, C2:D4, C5:D7, A8, C8, D8`. **A8 = "현사이클 시작"**(`current_cycle_start`) — "잔금"과 혼동 금지
 - Spring Boot 4.2 + springdoc 3.x 조합 유지 — springdoc 메이저는 Boot 메이저와 맞춘다(2.x는 Boot 3 전용). Jackson 3(`tools.jackson`), 직접 만드는 매퍼는 `JsonMapper.builderWithJackson2Defaults()`로 기존 파싱 동작 유지
 - Lombok `@Value` 설정 필드는 **non-final** — `final`+`@Value`는 CI에서 `No qualifying bean of type 'String'`. 테스트에서는 `ReflectionTestUtils.setField`로 값 주입
-- Mockito로 `RestTemplate.postForObject` 스텁 시 URL 매처는 `any()` 대신 `anyString()` (varargs 오버로드)
+- HTTP 어댑터 테스트는 RestClient를 Mockito로 스텁하지 않고 `MockRestServiceServer.bindTo(RestClient.builder())`로 실제 요청(URL·헤더·JSON)과 응답·오류 상태를 검증
 - 서브에이전트가 Java import를 고치며 BOM을 넣어 `compileJava`가 깨진 사례가 있다. 일괄 제거: `grep -rl $'\xef\xbb\xbf' src --include="*.java" | while read f; do sed -i '' '1s/^\xef\xbb\xbf//' "$f"; done`
 - 커밋 전 author 확인: `narafu <narafu@kakao.com>`

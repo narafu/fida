@@ -9,13 +9,12 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.springframework.test.web.client.ExpectedCount;
-import org.springframework.boot.restclient.RestTemplateBuilder;
 import org.springframework.http.HttpMethod;
 import org.springframework.http.MediaType;
 import org.springframework.test.util.ReflectionTestUtils;
 import org.springframework.test.web.client.MockRestServiceServer;
 import org.springframework.web.client.ResourceAccessException;
-import org.springframework.web.client.RestTemplate;
+import org.springframework.web.client.RestClient;
 
 import java.math.BigDecimal;
 import java.time.LocalDate;
@@ -37,15 +36,14 @@ class TelegramAdapterTest {
     private static final String CHAT_ID = "123456";
     private static final String API_URL = "https://api.telegram.org/bot" + BOT_TOKEN + "/sendMessage";
 
-    private RestTemplate restTemplate;
     private MockRestServiceServer mockServer;
     private TelegramAdapter adapter;
 
     @BeforeEach
     void setUp() {
-        restTemplate = new RestTemplateBuilder().build();
-        mockServer = MockRestServiceServer.createServer(restTemplate);
-        adapter = new TelegramAdapter(restTemplate);
+        var builder = RestClient.builder();
+        mockServer = MockRestServiceServer.bindTo(builder).build();
+        adapter = new TelegramAdapter(builder.build());
         ReflectionTestUtils.setField(adapter, "botToken", BOT_TOKEN);
         ReflectionTestUtils.setField(adapter, "chatId", CHAT_ID);
     }

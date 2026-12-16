@@ -8,15 +8,18 @@ import com.fida.domain.model.TradingRecord;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
-import org.junit.jupiter.api.extension.ExtendWith;
-import org.mockito.ArgumentCaptor;
-import org.mockito.Mock;
-import org.mockito.junit.jupiter.MockitoExtension;
-import org.springframework.http.HttpEntity;
+import org.springframework.http.HttpMethod;
+import org.springframework.http.HttpStatus;
+import org.springframework.http.MediaType;
+import org.springframework.mock.http.client.MockClientHttpRequest;
+import org.springframework.test.json.JsonCompareMode;
+import org.springframework.test.util.ReflectionTestUtils;
+import org.springframework.test.web.client.MockRestServiceServer;
+import org.springframework.web.client.HttpClientErrorException;
+import org.springframework.web.client.HttpServerErrorException;
+import org.springframework.web.client.RestClient;
 import tools.jackson.databind.DeserializationFeature;
 import tools.jackson.databind.json.JsonMapper;
-import org.springframework.test.util.ReflectionTestUtils;
-import org.springframework.web.client.RestTemplate;
 
 import java.math.BigDecimal;
 import java.time.LocalDate;
@@ -26,13 +29,14 @@ import java.util.UUID;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
-import static org.mockito.ArgumentMatchers.any;
-import static org.mockito.ArgumentMatchers.eq;
-import static org.mockito.Mockito.lenient;
-import static org.mockito.Mockito.verify;
-import static org.mockito.Mockito.when;
+import static org.springframework.test.web.client.match.MockRestRequestMatchers.content;
+import static org.springframework.test.web.client.match.MockRestRequestMatchers.header;
+import static org.springframework.test.web.client.match.MockRestRequestMatchers.method;
+import static org.springframework.test.web.client.match.MockRestRequestMatchers.requestTo;
+import static org.springframework.test.web.client.response.MockRestResponseCreators.withServerError;
+import static org.springframework.test.web.client.response.MockRestResponseCreators.withStatus;
+import static org.springframework.test.web.client.response.MockRestResponseCreators.withSuccess;
 
-@ExtendWith(MockitoExtension.class)
 @DisplayName("KistaAdapter 테스트")
 class KistaAdapterTest {
 
@@ -40,20 +44,29 @@ class KistaAdapterTest {
     private static final String EXPECTED_URL = KISTA_URL + "/api/internal/fida-orders";
     private static final LocalDate TRADE_DATE = LocalDate.of(2024, 1, 15);
 
-    @Mock RestTemplate restTemplate;
-    KistaAdapter adapter;
-
     static final UUID SAVED_ID = UUID.fromString("550e8400-e29b-41d4-a716-446655440000");
+    // 요청 바디 역직렬화용 — 실제 전송 JSON을 FidaOrderRequest로 되읽어 매핑을 검증
+    private static final JsonMapper JSON = new JsonMapper();
+
+    private MockRestServiceServer mockServer;
+    private KistaAdapter adapter;
+    private String sentBody; // 마지막으로 전송된 요청 JSON
 
     @BeforeEach
-    @SuppressWarnings("unchecked")
     void setUp() {
-        adapter = new KistaAdapter(restTemplate);
+        var builder = RestClient.builder();
+        mockServer = MockRestServiceServer.bindTo(builder).build();
+        adapter = new KistaAdapter(builder.build());
         ReflectionTestUtils.setField(adapter, "baseUrl", KISTA_URL);
         ReflectionTestUtils.setField(adapter, "internalApiToken", "test-token");
-        // 기본 응답은 저장 ID만 (일부 테스트에서 재정의)
-        lenient().when(restTemplate.postForObject(eq(EXPECTED_URL), any(), eq(KistaOrderResponse.class)))
-                .thenReturn(new KistaOrderResponse(SAVED_ID));
+    }
+
+    // 기본 응답은 저장 ID만 — 요청 바디를 보관해 테스트에서 검증
+    private void expectSuccess() {
+        mockServer.expect(requestTo(EXPECTED_URL))
+                .andExpect(method(HttpMethod.POST))
+                .andExpect(request -> sentBody = ((MockClientHttpRequest) request).getBodyAsString())
+                .andRespond(withSuccess("{\"id\":\"" + SAVED_ID + "\"}", MediaType.APPLICATION_JSON));
     }
 
     private static final BigDecimal DEFAULT_CYCLE_START = new BigDecimal("1000");
@@ -70,16 +83,15 @@ class KistaAdapterTest {
         return TradingRecord.of(post, order);
     }
 
-    @SuppressWarnings("unchecked")
     private FidaOrderRequest capturedRequest() {
-        var captor = ArgumentCaptor.forClass(HttpEntity.class);
-        verify(restTemplate).postForObject(eq(EXPECTED_URL), captor.capture(), eq(KistaOrderResponse.class));
-        return (FidaOrderRequest) captor.getValue().getBody();
+        mockServer.verify(); // 정확히 1회 POST
+        return JSON.readValue(sentBody, FidaOrderRequest.class);
     }
 
     @Test
     @DisplayName("항상 /api/internal/fida-orders에 1회 POST한다")
     void sendOrders_posts_exactly_once_to_fida_endpoint() {
+        expectSuccess();
         adapter.sendOrders(recordWith(List.of(), List.of()));
         capturedRequest();
     }
@@ -87,6 +99,7 @@ class KistaAdapterTest {
     @Test
     @DisplayName("KISTA 응답의 id를 반환한다")
     void sendOrders_returns_saved_id_from_response() {
+        expectSuccess();
         var result = adapter.sendOrders(recordWith(List.of(), List.of()));
         assertThat(result).isEqualTo(SAVED_ID);
     }
@@ -94,6 +107,7 @@ class KistaAdapterTest {
     @Test
     @DisplayName("ticker는 SOXL, tradeDate는 TradingRecord.date()가 된다")
     void sendOrders_maps_ticker_and_tradeDate() {
+        expectSuccess();
         adapter.sendOrders(recordWith(List.of(), List.of()));
         var req = capturedRequest();
         assertThat(req.ticker()).isEqualTo("SOXL");
@@ -106,6 +120,7 @@ class KistaAdapterTest {
         var buy = new OrderItem(new BigDecimal("10.50"), "3");
         var sell = new OrderItem(new BigDecimal("20.00"), "5");
 
+        expectSuccess();
         adapter.sendOrders(recordWith(List.of(buy), List.of(sell), DEFAULT_CYCLE_START, null, new BigDecimal("15.00"), 5));
         var req = capturedRequest();
 
@@ -125,6 +140,7 @@ class KistaAdapterTest {
         var buy2 = new OrderItem(new BigDecimal("11.00"), "2");
         var sell = new OrderItem(new BigDecimal("12.00"), "3");
 
+        expectSuccess();
         adapter.sendOrders(recordWith(List.of(buy1, buy2), List.of(sell), DEFAULT_CYCLE_START, null, new BigDecimal("11.50"), 3));
         var req = capturedRequest();
 
@@ -139,6 +155,7 @@ class KistaAdapterTest {
     void sendOrders_qty_jeonbu_becomes_null() {
         var jeonbu = new OrderItem(new BigDecimal("15.00"), "ALL");
 
+        expectSuccess();
         adapter.sendOrders(recordWith(List.of(jeonbu), List.of()));
         var req = capturedRequest();
 
@@ -148,6 +165,7 @@ class KistaAdapterTest {
     @Test
     @DisplayName("currentCycleRealizedPnl이 null이면 ZERO로 fallback된다")
     void sendOrders_null_realized_pnl_falls_back_to_zero() {
+        expectSuccess();
         adapter.sendOrders(recordWith(List.of(), List.of(), DEFAULT_CYCLE_START, null, null, 0));
         var req = capturedRequest();
         assertThat(req.currentCycleRealizedPnl()).isEqualByComparingTo(BigDecimal.ZERO);
@@ -160,6 +178,7 @@ class KistaAdapterTest {
         var realizedPnl = new BigDecimal("-200");
         var avgPrice = new BigDecimal("72.50");
 
+        expectSuccess();
         adapter.sendOrders(recordWith(List.of(), List.of(), cycleStart, realizedPnl, avgPrice, 150));
         var req = capturedRequest();
 
@@ -172,16 +191,16 @@ class KistaAdapterTest {
     @Test
     @DisplayName("orders가 비어 있어도 1회 POST하고 orders 리스트는 비어 있다")
     void sendOrders_posts_once_even_with_empty_orders() {
+        expectSuccess();
         adapter.sendOrders(recordWith(List.of(), List.of()));
         var req = capturedRequest();
         assertThat(req.orders()).isEmpty();
     }
 
     @Test
-    @DisplayName("응답이 null이면 IllegalStateException을 던진다")
+    @DisplayName("응답 바디가 비어 있으면 IllegalStateException을 던진다")
     void sendOrders_throws_when_response_is_null() {
-        when(restTemplate.postForObject(eq(EXPECTED_URL), any(), eq(KistaOrderResponse.class)))
-                .thenReturn(null);
+        mockServer.expect(requestTo(EXPECTED_URL)).andRespond(withSuccess());
 
         assertThatThrownBy(() -> adapter.sendOrders(recordWith(List.of(), List.of())))
                 .isInstanceOf(IllegalStateException.class)
@@ -191,8 +210,7 @@ class KistaAdapterTest {
     @Test
     @DisplayName("응답 id가 null이면 IllegalStateException을 던진다")
     void sendOrders_throws_when_response_id_is_null() {
-        when(restTemplate.postForObject(eq(EXPECTED_URL), any(), eq(KistaOrderResponse.class)))
-                .thenReturn(new KistaOrderResponse(null));
+        mockServer.expect(requestTo(EXPECTED_URL)).andRespond(withSuccess("{\"id\":null}", MediaType.APPLICATION_JSON));
 
         assertThatThrownBy(() -> adapter.sendOrders(recordWith(List.of(), List.of())))
                 .isInstanceOf(IllegalStateException.class)
@@ -208,9 +226,43 @@ class KistaAdapterTest {
                  "orders":[{"orderType":"LIMIT","direction":"BUY","quantity":1,"price":10.5}]}
                 """.formatted(SAVED_ID);
 
-        // RestTemplate 컨버터와 같은 Boot 기본 설정(unknown 프로퍼티 무시)으로 역직렬화
+        // RestClient 컨버터와 같은 Boot 기본 설정(unknown 프로퍼티 무시)으로 역직렬화
         var mapper = JsonMapper.builder().disable(DeserializationFeature.FAIL_ON_UNKNOWN_PROPERTIES).build();
 
         assertThat(mapper.readValue(json, KistaOrderResponse.class).id()).isEqualTo(SAVED_ID);
+    }
+
+    @Test
+    @DisplayName("요청 JSON은 X-Internal-Token 헤더와 함께 KISTA 계약 필드명·형식(날짜 ISO 문자열)으로 나간다")
+    void sendOrders_sends_contract_json_with_internal_token() {
+        mockServer.expect(requestTo(EXPECTED_URL))
+                .andExpect(method(HttpMethod.POST))
+                .andExpect(header("X-Internal-Token", "test-token"))
+                .andExpect(content().contentTypeCompatibleWith(MediaType.APPLICATION_JSON))
+                .andExpect(content().json("""
+                        {"tradeDate":"2024-01-15","ticker":"SOXL","currentCycleStart":1000,
+                         "currentCycleRealizedPnl":0,"avgPrice":15.00,"holdings":5,
+                         "orders":[{"orderType":"LIMIT","direction":"BUY","quantity":3,"price":10.50},
+                                   {"orderType":"LIMIT","direction":"SELL","quantity":null,"price":20.00}]}
+                        """, JsonCompareMode.STRICT))
+                .andRespond(withSuccess("{\"id\":\"" + SAVED_ID + "\"}", MediaType.APPLICATION_JSON));
+
+        adapter.sendOrders(recordWith(List.of(new OrderItem(new BigDecimal("10.50"), "3")),
+                List.of(new OrderItem(new BigDecimal("20.00"), "ALL")), DEFAULT_CYCLE_START, null, new BigDecimal("15.00"), 5));
+
+        mockServer.verify();
+    }
+
+    @Test
+    @DisplayName("KISTA 4xx(409 등)는 HttpClientErrorException으로, 5xx는 HttpServerErrorException으로 전파한다")
+    void sendOrders_propagates_http_errors() {
+        mockServer.expect(requestTo(EXPECTED_URL)).andRespond(withStatus(HttpStatus.CONFLICT));
+        assertThatThrownBy(() -> adapter.sendOrders(recordWith(List.of(), List.of())))
+                .isInstanceOf(HttpClientErrorException.Conflict.class);
+
+        mockServer.reset();
+        mockServer.expect(requestTo(EXPECTED_URL)).andRespond(withServerError());
+        assertThatThrownBy(() -> adapter.sendOrders(recordWith(List.of(), List.of())))
+                .isInstanceOf(HttpServerErrorException.class);
     }
 }

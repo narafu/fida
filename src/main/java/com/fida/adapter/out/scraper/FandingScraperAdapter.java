@@ -9,7 +9,7 @@ import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Component;
 import org.springframework.web.client.HttpStatusCodeException;
 import org.springframework.web.client.RestClientException;
-import org.springframework.web.client.RestTemplate;
+import org.springframework.web.client.RestClient;
 
 import java.time.DateTimeException;
 import java.time.LocalDate;
@@ -28,13 +28,13 @@ public class FandingScraperAdapter implements ScraperPort {
     @Value("${fanding.scraper.url}")
     private String scraperUrl;
 
-    private final RestTemplate scraperRestTemplate; // 스크래핑 전용 긴 readTimeout 빈 (RestTemplateConfig)
+    private final RestClient scraperRestClient; // 스크래핑 전용 긴 readTimeout 빈 (RestClientConfig)
 
     @Override
     public ScrapedPost scrape() {
         ScrapeResponse response;
         try {
-            response = scraperRestTemplate.getForObject(scraperUrl, ScrapeResponse.class);
+            response = scraperRestClient.get().uri(scraperUrl).retrieve().body(ScrapeResponse.class);
         } catch (HttpStatusCodeException e) {
             throw new ScraperException("playwright-server 호출 실패: " + e.getStatusCode()
                     + " body=" + e.getResponseBodyAsString(), e);

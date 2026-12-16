@@ -9,7 +9,7 @@ import org.junit.jupiter.api.io.TempDir;
 import org.springframework.http.MediaType;
 import org.springframework.test.util.ReflectionTestUtils;
 import org.springframework.test.web.client.MockRestServiceServer;
-import org.springframework.web.client.RestTemplate;
+import org.springframework.web.client.RestClient;
 
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -76,10 +76,10 @@ class OcrArchiveTest {
         Path blocker = Files.createFile(tmp.resolve("blocker"));
         // 막힌 경로에서는 begin()이 예외 없이 null을 반환한다
         assertThat(archiveAt(blocker.resolve("sub")).begin(List.of(new byte[]{1}))).isNull();
-        RestTemplate restTemplate = new RestTemplate();
-        MockRestServiceServer server = MockRestServiceServer.createServer(restTemplate);
+        var builder = RestClient.builder();
+        MockRestServiceServer server = MockRestServiceServer.bindTo(builder).build();
         NotifyPort notifyPort = mock(NotifyPort.class);
-        GeminiClient client = new GeminiClient(restTemplate, notifyPort);
+        GeminiClient client = new GeminiClient(builder.build(), notifyPort);
         ReflectionTestUtils.setField(client, "apiKey", "k");
         var adapter = new GeminiVisionAdapter(client, notifyPort, archiveAt(blocker.resolve("sub")));
         String body = new JsonMapper().writeValueAsString(Map.of("candidates", List.of(
