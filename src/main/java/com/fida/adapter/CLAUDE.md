@@ -29,3 +29,4 @@
 
 - 07:00 실패(OCR 결과 검증, 시트·매매 알림·KISTA 전송 중 하나라도) 시 `TaskScheduler`로 20분 뒤 1회만 재시도(재시도 실패는 알림만). 예약은 메모리상이라 대기 중 재기동·배포 시 유실된다 — 배포 금지 창(화~토 06:55~07:40 KST)이 유일한 보호
 - 재실행이 안전한 근거: KISTA가 `(releaseDate, ticker)` 유니크로 멱등(같은 내용 200, 다르면 409 — 중복 주문 없음), 시트는 고정 셀 덮어쓰기
+- KISTA 409는 실패가 아니다: `KistaAdapter`가 `HttpClientErrorException.Conflict`만 골라 `KistaSendResult.AlreadyStored`로 바꾸고 경고 알림만 보낸다(KISTA엔 처음 값이 남아 시트와 다를 수 있음). 실패로 두면 07:00 KISTA 성공·시트 실패 뒤 재시도가 매번 409로 실패한다. 다른 4xx는 그대로 실패

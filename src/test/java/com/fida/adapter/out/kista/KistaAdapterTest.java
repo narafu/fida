@@ -1,5 +1,6 @@
 package com.fida.adapter.out.kista;
 
+import com.fida.domain.model.KistaSendResult;
 import com.fida.domain.model.Order;
 import com.fida.domain.model.OrderItem;
 import com.fida.domain.model.ParsedOrder;
@@ -101,7 +102,7 @@ class KistaAdapterTest {
     void sendOrders_returns_saved_id_from_response() {
         expectSuccess();
         var result = adapter.sendOrders(recordWith(List.of(), List.of()));
-        assertThat(result).isEqualTo(SAVED_ID);
+        assertThat(result).isEqualTo(new KistaSendResult.Saved(SAVED_ID));
     }
 
     @Test
@@ -254,11 +255,27 @@ class KistaAdapterTest {
     }
 
     @Test
-    @DisplayName("KISTA 4xx(409 등)는 HttpClientErrorException으로, 5xx는 HttpServerErrorException으로 전파한다")
-    void sendOrders_propagates_http_errors() {
+    @DisplayName("KISTA 409는 실패가 아니라 AlreadyStored 결과로 바꾼다")
+    void sendOrders_maps_conflict_to_already_stored() {
         mockServer.expect(requestTo(EXPECTED_URL)).andRespond(withStatus(HttpStatus.CONFLICT));
+
+        var result = adapter.sendOrders(recordWith(List.of(), List.of()));
+
+        assertThat(result).isEqualTo(new KistaSendResult.AlreadyStored());
+        mockServer.verify();
+    }
+
+    @Test
+    @DisplayName("409 외 4xx는 HttpClientErrorException으로, 5xx는 HttpServerErrorException으로 전파한다")
+    void sendOrders_propagates_other_http_errors() {
+        mockServer.expect(requestTo(EXPECTED_URL)).andRespond(withStatus(HttpStatus.BAD_REQUEST));
         assertThatThrownBy(() -> adapter.sendOrders(recordWith(List.of(), List.of())))
-                .isInstanceOf(HttpClientErrorException.Conflict.class);
+                .isInstanceOf(HttpClientErrorException.BadRequest.class);
+
+        mockServer.reset();
+        mockServer.expect(requestTo(EXPECTED_URL)).andRespond(withStatus(HttpStatus.UNPROCESSABLE_CONTENT));
+        assertThatThrownBy(() -> adapter.sendOrders(recordWith(List.of(), List.of())))
+                .isInstanceOf(HttpClientErrorException.class);
 
         mockServer.reset();
         mockServer.expect(requestTo(EXPECTED_URL)).andRespond(withServerError());

@@ -43,6 +43,13 @@ public class TelegramAdapter implements NotifyPort {
     }
 
     @Override
+    public void notifyKistaAlreadyStored(TradingRecord record) {
+        sendQuietly("⚠️ KISTA 주문 중복 (409)\n📅 " + record.date()
+                + "\n같은 날짜에 다른 내용의 주문이 이미 저장돼 있어 이번 값은 KISTA에 반영되지 않았습니다."
+                + "\nKISTA에는 처음 보낸 값이 남아 있고 시트와 다를 수 있습니다.");
+    }
+
+    @Override
     public void notifyGeminiError(Exception cause) {
         String reason = summarizeReason(cause);
         sendQuietly("❌ Gemini API 오류\n사유: " + reason);

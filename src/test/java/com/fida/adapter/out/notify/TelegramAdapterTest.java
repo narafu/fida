@@ -157,6 +157,20 @@ class TelegramAdapterTest {
     }
 
     @Test
+    @DisplayName("notifyKistaAlreadyStored는 KISTA에 처음 값이 남아 시트와 다를 수 있다는 경고를 보낸다")
+    void notifyKistaAlreadyStored_sends_warning_message() {
+        mockServer.expect(requestTo(API_URL))
+                .andExpect(method(HttpMethod.POST))
+                .andExpect(content().string(containsString("KISTA 주문 중복 (409)")))
+                .andExpect(content().string(containsString("KISTA에는 처음 보낸 값이 남아 있고 시트와 다를 수 있습니다")))
+                .andRespond(withSuccess("{\"ok\":true}", MediaType.APPLICATION_JSON));
+
+        adapter.notifyKistaAlreadyStored(recordWith(new ParsedOrder(List.of(), List.of(), null, null, null, 0)));
+
+        mockServer.verify();
+    }
+
+    @Test
     @DisplayName("notifyApplicationFailure에서 cause.getMessage()가 null이면 '알 수 없는 오류'를 표시한다")
     void notifyApplicationFailure_uses_fallback_when_cause_message_is_null() {
         mockServer.expect(requestTo(API_URL))

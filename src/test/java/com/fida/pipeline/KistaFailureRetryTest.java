@@ -4,6 +4,7 @@ import com.fida.adapter.in.schedule.FandingScheduler;
 import com.fida.application.service.TradingRecordService;
 import com.fida.domain.exception.KistaException;
 import com.fida.domain.exception.OcrValidationException;
+import com.fida.domain.model.KistaSendResult;
 import com.fida.domain.model.OrderItem;
 import com.fida.domain.model.ParsedOrder;
 import com.fida.domain.model.ScrapedPost;
@@ -28,6 +29,7 @@ import java.util.UUID;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.ArgumentMatchers.isA;
+import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.times;
@@ -80,7 +82,7 @@ class KistaFailureRetryTest {
         var savedId = UUID.fromString("550e8400-e29b-41d4-a716-446655440000");
         when(kista.sendOrders(any()))
                 .thenThrow(new RuntimeException("Read timed out"))
-                .thenReturn(savedId);
+                .thenReturn(new KistaSendResult.Saved(savedId));
         scheduler.run();
         var retry = ArgumentCaptor.forClass(Runnable.class);
         verify(taskScheduler).schedule(retry.capture(), any(Instant.class));
@@ -106,5 +108,23 @@ class KistaFailureRetryTest {
         verify(notify).notifyApplicationFailure(eq("FIDA scheduler"), isA(OcrValidationException.class));
         verify(taskScheduler, times(1)).schedule(any(Runnable.class), any(Instant.class));
         verify(heartbeat, never()).ping();
+    }
+
+    @Test
+    @DisplayName("07:00에 KISTA는 성공하고 시트만 실패한 뒤 07:20 재시도가 409를 받으면 경고만 보내고 실행은 성공한다")
+    void retry_after_sheet_only_failure_treats_conflict_as_warning() {
+        doThrow(new RuntimeException("시트 실패")).doNothing().when(sheet).update(any());
+        when(kista.sendOrders(any()))
+                .thenReturn(new KistaSendResult.Saved(UUID.fromString("550e8400-e29b-41d4-a716-446655440000")))
+                .thenReturn(new KistaSendResult.AlreadyStored());
+        scheduler.run();
+        var retry = ArgumentCaptor.forClass(Runnable.class);
+        verify(taskScheduler).schedule(retry.capture(), any(Instant.class));
+
+        retry.getValue().run();
+
+        verify(notify).notifyKistaAlreadyStored(any());
+        verify(notify, never()).notifyApplicationFailure(eq("FIDA scheduler 재시도"), any());
+        verify(heartbeat, times(1)).ping();
     }
 }

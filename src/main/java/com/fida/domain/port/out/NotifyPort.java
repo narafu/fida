@@ -11,6 +11,9 @@ public interface NotifyPort {
     // 이하 부가 알림은 best-effort — 실패해도 예외를 던지지 않음
     void notifyKistaSuccess(TradingRecord record, UUID savedId);
 
+    // KISTA 409 경고 — 처음 보낸 값이 KISTA에 남아 있어 시트와 다를 수 있음을 알림 (실패 아님)
+    void notifyKistaAlreadyStored(TradingRecord record);
+
     // Gemini API 오류 알림 (재시도 소진 또는 비-503 오류)
     void notifyGeminiError(Exception cause);
 

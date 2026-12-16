@@ -2,6 +2,7 @@ package com.fida.application.service;
 
 import com.fida.domain.exception.KistaException;
 import com.fida.domain.exception.OcrValidationException;
+import com.fida.domain.model.KistaSendResult;
 import com.fida.domain.model.OrderItem;
 import com.fida.domain.model.ParsedOrder;
 import com.fida.domain.model.ScrapedPost;
@@ -51,7 +52,7 @@ class TradingRecordServiceTest {
     void process_executes_full_pipeline_in_order() {
         when(scraperPort.scrape()).thenReturn(samplePost);
         when(ocrPort.analyze(samplePost.images())).thenReturn(sampleOrder);
-        when(kistaPort.sendOrders(any())).thenReturn(sampleKistaId);
+        when(kistaPort.sendOrders(any())).thenReturn(new KistaSendResult.Saved(sampleKistaId));
         var service = new TradingRecordService(scraperPort, ocrPort, sheetPort, notifyPort, kistaPort);
 
         service.process();
@@ -68,7 +69,7 @@ class TradingRecordServiceTest {
     void process_passes_correct_tradingRecord_to_sheet_and_notify() {
         when(scraperPort.scrape()).thenReturn(samplePost);
         when(ocrPort.analyze(any())).thenReturn(sampleOrder);
-        when(kistaPort.sendOrders(any())).thenReturn(sampleKistaId);
+        when(kistaPort.sendOrders(any())).thenReturn(new KistaSendResult.Saved(sampleKistaId));
         var service = new TradingRecordService(scraperPort, ocrPort, sheetPort, notifyPort, kistaPort);
 
         service.process();
@@ -84,6 +85,7 @@ class TradingRecordServiceTest {
     void process_calls_kista_when_present() {
         when(scraperPort.scrape()).thenReturn(samplePost);
         when(ocrPort.analyze(any())).thenReturn(sampleOrder);
+        when(kistaPort.sendOrders(any())).thenReturn(new KistaSendResult.Saved(sampleKistaId));
         var service = new TradingRecordService(scraperPort, ocrPort, sheetPort, notifyPort, kistaPort);
 
         service.process();
@@ -116,12 +118,26 @@ class TradingRecordServiceTest {
     void process_notifies_kista_success_when_sendOrders_succeeds() {
         when(scraperPort.scrape()).thenReturn(samplePost);
         when(ocrPort.analyze(any())).thenReturn(sampleOrder);
-        when(kistaPort.sendOrders(any())).thenReturn(sampleKistaId);
+        when(kistaPort.sendOrders(any())).thenReturn(new KistaSendResult.Saved(sampleKistaId));
         var service = new TradingRecordService(scraperPort, ocrPort, sheetPort, notifyPort, kistaPort);
 
         service.process();
 
         verify(notifyPort).notifyKistaSuccess(any(TradingRecord.class), any());
+    }
+
+    @Test
+    @DisplayName("KISTA 409(AlreadyStored)는 실패가 아니라 경고 알림만 보내고 정상 종료한다")
+    void process_warns_without_failing_when_kista_already_stored() {
+        when(scraperPort.scrape()).thenReturn(samplePost);
+        when(ocrPort.analyze(any())).thenReturn(sampleOrder);
+        when(kistaPort.sendOrders(any())).thenReturn(new KistaSendResult.AlreadyStored());
+        var service = new TradingRecordService(scraperPort, ocrPort, sheetPort, notifyPort, kistaPort);
+
+        service.process();
+
+        verify(notifyPort).notifyKistaAlreadyStored(any(TradingRecord.class));
+        verify(notifyPort, never()).notifyKistaSuccess(any(), any());
     }
 
     @Test
@@ -136,6 +152,7 @@ class TradingRecordServiceTest {
         assertThatThrownBy(service::process).isInstanceOf(KistaException.class);
 
         verify(notifyPort, never()).notifyKistaSuccess(any(), any());
+        verify(notifyPort, never()).notifyKistaAlreadyStored(any());
         verify(notifyPort, never()).notifyApplicationFailure(any(), any());
     }
 
@@ -159,6 +176,7 @@ class TradingRecordServiceTest {
     void process_still_notifies_and_sends_kista_when_sheet_fails() {
         when(scraperPort.scrape()).thenReturn(samplePost);
         when(ocrPort.analyze(any())).thenReturn(sampleOrder);
+        when(kistaPort.sendOrders(any())).thenReturn(new KistaSendResult.Saved(sampleKistaId));
         var sheetError = new RuntimeException("시트 실패");
         doThrow(sheetError).when(sheetPort).update(any());
         var service = new TradingRecordService(scraperPort, ocrPort, sheetPort, notifyPort, kistaPort);
@@ -174,6 +192,7 @@ class TradingRecordServiceTest {
     void process_still_sends_kista_when_notify_fails() {
         when(scraperPort.scrape()).thenReturn(samplePost);
         when(ocrPort.analyze(any())).thenReturn(sampleOrder);
+        when(kistaPort.sendOrders(any())).thenReturn(new KistaSendResult.Saved(sampleKistaId));
         var notifyError = new RuntimeException("알림 실패");
         doThrow(notifyError).when(notifyPort).notify(any());
         var service = new TradingRecordService(scraperPort, ocrPort, sheetPort, notifyPort, kistaPort);
@@ -189,6 +208,7 @@ class TradingRecordServiceTest {
     void process_rethrows_sheet_error_with_notify_error_suppressed() {
         when(scraperPort.scrape()).thenReturn(samplePost);
         when(ocrPort.analyze(any())).thenReturn(sampleOrder);
+        when(kistaPort.sendOrders(any())).thenReturn(new KistaSendResult.Saved(sampleKistaId));
         var sheetError = new RuntimeException("시트 실패");
         var notifyError = new RuntimeException("알림 실패");
         doThrow(sheetError).when(sheetPort).update(any());
