@@ -32,5 +32,5 @@ ENV JAVA_OPTS="-XX:MaxRAMPercentage=75.0 \
 
 EXPOSE 7070
 
-# exec: java가 PID 1이 되어 docker stop의 SIGTERM을 직접 받는다 — server.shutdown: graceful이 동작하려면 필요
+# exec: 셸 구현(지금 Alpine sh는 마지막 명령을 exec한다)에 기대지 않고 java가 PID 1이 되도록 보장 — docker stop의 SIGTERM을 java가 직접 받아 server.shutdown: graceful이 동작
 ENTRYPOINT ["sh", "-c", "exec java $JAVA_OPTS -jar app.jar"]
