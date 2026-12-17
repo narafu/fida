@@ -13,6 +13,7 @@ import org.springframework.web.client.RestClient;
 
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.time.Clock;
 import java.time.LocalDate;
 import java.time.ZoneId;
 import java.util.List;
@@ -28,8 +29,13 @@ class OcrArchiveTest {
     @TempDir
     Path tmp;
 
+    // 2026-12-15(화) 07:00:05 KST 실행으로 고정
+    private static final ZoneId KST = ZoneId.of("Asia/Seoul");
+    private static final LocalDate TODAY = LocalDate.of(2026, 12, 15);
+    private static final Clock CLOCK = Clock.fixed(TODAY.atTime(7, 0, 5).atZone(KST).toInstant(), KST);
+
     private OcrArchive archiveAt(Path path) {
-        OcrArchive archive = new OcrArchive();
+        OcrArchive archive = new OcrArchive(CLOCK);
         ReflectionTestUtils.setField(archive, "archivePath", path.toString());
         return archive;
     }
@@ -37,7 +43,7 @@ class OcrArchiveTest {
     @Test
     @DisplayName("이미지·응답이 KST 날짜 폴더 아래 저장되고 60일 초과 날짜 폴더만 삭제된다")
     void saves_under_kst_date_and_purges_expired() throws Exception {
-        LocalDate today = LocalDate.now(ZoneId.of("Asia/Seoul"));
+        LocalDate today = TODAY;
         Path expired = Files.createDirectories(tmp.resolve(today.minusDays(61).toString()).resolve("010101"));
         Path kept = Files.createDirectories(tmp.resolve(today.minusDays(59).toString()));
         Path other = Files.createDirectories(tmp.resolve("notes"));
@@ -47,7 +53,7 @@ class OcrArchiveTest {
         archive.saveResponse(run, 1, "raw-1");
         archive.saveResponse(run, 2, null); // 텍스트 없으면 저장 안 함
 
-        assertThat(run.getParent()).isEqualTo(tmp.resolve(today.toString()));
+        assertThat(run).isEqualTo(tmp.resolve(today.toString()).resolve("070005"));
         assertThat(Files.readAllBytes(run.resolve("image-1.bin"))).containsExactly(1, 2);
         assertThat(Files.readAllBytes(run.resolve("image-2.bin"))).containsExactly(3);
         assertThat(Files.readString(run.resolve("response-1.txt"))).isEqualTo("raw-1");
