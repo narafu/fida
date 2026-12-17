@@ -1,3 +1,4 @@
+# FidaApplicationContextTest 전용 — 운영 application.yml의 필수 값(기본값 없음)을 가짜 값으로 채운다
 gemini:
   api-key: test-api-key
 
@@ -10,6 +11,13 @@ google:
 telegram:
   bot-token: test-bot-token
   chat-id: test-chat-id
+
+kista:
+  url: http://kista.test
+  internal-token: test-internal-token
+
+ocr:
+  archive-path: ${java.io.tmpdir}/fida-test-ocr-archive
 
 logging:
   level:
