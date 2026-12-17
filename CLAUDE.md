@@ -18,7 +18,7 @@
 
 ## Commands
 
-Gradle 8.14는 JDK 25에서 실행되지 않는다. 기본 JDK가 25면 앞에 `JAVA_HOME=$(/usr/libexec/java_home -v 21)`을 붙인다.
+Java 25 툴체인·Gradle 9.9 래퍼. JDK 25로 실행한다(기본 JDK가 다르면 앞에 `JAVA_HOME=$(/usr/libexec/java_home -v 25)`).
 
 ```bash
 bash gradlew build                                                            # 컴파일 + 테스트 + JAR
@@ -29,7 +29,7 @@ curl -X POST http://localhost:7070/api/fida/orders                            # 
 
 ## Architecture
 
-Hexagonal Architecture — ArchUnit 테스트로 의존성 방향(`adapter → application(port 경유) → domain`) 강제.
+Hexagonal Architecture — ArchUnit 테스트로 의존성 방향(`adapter → application(port 경유) → domain`) 강제. ArchUnit은 Java 25 클래스 파일(major 69)을 읽는 버전(현재 1.5.1)이어야 한다 — 1.3.0은 클래스를 못 읽고, `failOnEmptyShould=false`면 그 상태로 검사 없이 통과한다.
 
 ```
 domain/model/         ← 외부 의존성 0 (Spring 어노테이션 금지), record 사용
