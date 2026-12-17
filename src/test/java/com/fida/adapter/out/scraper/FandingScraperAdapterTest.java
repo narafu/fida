@@ -11,7 +11,9 @@ import org.springframework.test.util.ReflectionTestUtils;
 import org.springframework.test.web.client.MockRestServiceServer;
 import org.springframework.web.client.RestClient;
 
+import java.time.Clock;
 import java.time.LocalDate;
+import java.time.ZoneId;
 import java.util.Base64;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -26,6 +28,11 @@ class FandingScraperAdapterTest {
 
     private static final String SCRAPER_URL = "http://playwright-server:3000/scrape";
 
+    // 2026-12-15(화) 07:00 KST 실행으로 고정
+    private static final ZoneId KST = ZoneId.of("Asia/Seoul");
+    private static final LocalDate TODAY = LocalDate.of(2026, 12, 15);
+    private static final Clock CLOCK = Clock.fixed(TODAY.atTime(7, 0).atZone(KST).toInstant(), KST);
+
     private MockRestServiceServer mockServer;
     private FandingScraperAdapter adapter;
 
@@ -33,7 +40,7 @@ class FandingScraperAdapterTest {
     void setUp() {
         var builder = RestClient.builder();
         mockServer = MockRestServiceServer.bindTo(builder).build();
-        adapter = new FandingScraperAdapter(builder.build());
+        adapter = new FandingScraperAdapter(builder.build(), CLOCK);
         ReflectionTestUtils.setField(adapter, "scraperUrl", SCRAPER_URL);
     }
 
@@ -159,8 +166,8 @@ class FandingScraperAdapterTest {
         String json = """
                 {
                   "success": true,
-                  "postTitle": "Privacy 5/7 _ SOXL 매매기록",
-                  "postDate": "2026-05-06",
+                  "postTitle": "Privacy 12/16 _ SOXL 매매기록",
+                  "postDate": "2026-12-15",
                   "postUrl": "https://fanding.kr/post/2",
                   "images": [{"base64": "%1$s"}, {"base64": "%1$s"}, {"base64": "%1$s"}]
                 }
@@ -171,7 +178,7 @@ class FandingScraperAdapterTest {
 
         ScrapedPost result = adapter.scrape();
 
-        assertThat(result.postDate()).isEqualTo(LocalDate.of(LocalDate.now().getYear(), 5, 7));
+        assertThat(result.postDate()).isEqualTo(LocalDate.of(2026, 12, 16));
     }
 
     @Test
@@ -216,7 +223,7 @@ class FandingScraperAdapterTest {
 
         ScrapedPost result = adapter.scrape();
 
-        assertThat(result.postDate()).isEqualTo(LocalDate.now());
+        assertThat(result.postDate()).isEqualTo(TODAY);
     }
 
     @Test
@@ -226,6 +233,15 @@ class FandingScraperAdapterTest {
         var result = adapter.resolveDateFromTitle("Privacy 12/31 _ SOXL 매매기록", LocalDate.of(2027, 1, 1));
 
         assertThat(result).isEqualTo(LocalDate.of(2026, 12, 31));
+    }
+
+    @Test
+    @DisplayName("연말에 다음 해 첫 거래일 제목을 처리하면 다음 해 날짜로 해석한다")
+    void resolveDateFromTitle_interprets_early_january_as_next_year() {
+        // 2026-12-31(목) 실행, 1/1 휴장이라 다음 거래일 글 제목은 "1/2" → 2026-01-02가 아닌 2027-01-02
+        var result = adapter.resolveDateFromTitle("Privacy 1/2 _ SOXL 매매기록", LocalDate.of(2026, 12, 31));
+
+        assertThat(result).isEqualTo(LocalDate.of(2027, 1, 2));
     }
 
     @Test
@@ -261,6 +277,6 @@ class FandingScraperAdapterTest {
         mockServer.expect(requestTo(SCRAPER_URL))
                 .andRespond(withSuccess(json, MediaType.APPLICATION_JSON));
 
-        assertThat(adapter.scrape().postDate()).isEqualTo(LocalDate.now());
+        assertThat(adapter.scrape().postDate()).isEqualTo(TODAY);
     }
 }

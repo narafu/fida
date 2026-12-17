@@ -4,6 +4,7 @@ import com.fida.domain.exception.KistaException;
 import com.fida.domain.exception.OcrException;
 import com.fida.domain.exception.OcrValidationException;
 import com.fida.domain.exception.NotifyException;
+import com.fida.domain.exception.StalePostException;
 import com.fida.domain.port.out.NotifyPort;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -37,6 +38,18 @@ class GlobalExceptionHandlerTest {
         assertThat(detail.getStatus()).isEqualTo(HttpStatus.INTERNAL_SERVER_ERROR.value());
         assertThat(detail.getDetail()).contains("KISTA 응답이 null입니다");
         verify(notifyPort).notifyApplicationFailure(eq("HTTP internal state"), any(IllegalStateException.class));
+    }
+
+    @Test
+    @DisplayName("StalePostException은 503(No New Post)으로 변환하고 실패 알림을 1회 보낸다")
+    void stalePost_returns_503_and_notifies_once() {
+        var ex = new StalePostException("새 게시글 없음: 최신 글 날짜 2026-12-14가 실행일 2026-12-15보다 이릅니다");
+
+        var detail = handler.handleStalePost(ex);
+
+        assertThat(detail.getStatus()).isEqualTo(HttpStatus.SERVICE_UNAVAILABLE.value());
+        assertThat(detail.getTitle()).isEqualTo("No New Post");
+        verify(notifyPort, times(1)).notifyApplicationFailure("HTTP stale post", ex);
     }
 
     @Test
