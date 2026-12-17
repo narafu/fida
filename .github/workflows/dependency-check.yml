@@ -1,0 +1,63 @@
+name: Dependency Check
+
+# 알려진 취약점이 있는 의존성을 잡는다
+# - PR: 새로 들어오는 의존성(Gradle·npm·액션)을 dependency-review로 검사, high 이상이면 실패
+# - 주간·수동: Gradle 의존성 그래프를 GitHub에 올려 Dependabot 보안 알림이 Gradle 의존성까지 보게 하고, npm audit을 돌린다
+# 배포와 무관한 워크플로라 main push에는 돌지 않는다
+on:
+  pull_request:
+  schedule:
+    - cron: '0 0 * * 1'   # 월 09:00 KST
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  gradle-graph:
+    name: Gradle dependency graph
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: write   # 의존성 그래프 제출(dependency submission API)
+    steps:
+      - uses: actions/checkout@v5
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+
+      - uses: gradle/actions/dependency-submission@v4
+
+  dependency-review:
+    name: Dependency review
+    if: github.event_name == 'pull_request'
+    needs: gradle-graph
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v5
+
+      # Gradle 그래프 제출이 반영되기 전에 비교하면 경고가 나므로 재시도 허용
+      - uses: actions/dependency-review-action@v4
+        with:
+          fail-on-severity: high
+          retry-on-snapshot-warnings: true
+
+  npm-audit:
+    name: npm audit (playwright-server)
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    defaults:
+      run:
+        working-directory: playwright-server
+    steps:
+      - uses: actions/checkout@v5
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '26'
+
+      # 운영 이미지에 들어가는 의존성만(--omit=dev), high 이상이면 실패 — lock만 읽어 설치·브라우저 다운로드 없음
+      - run: npm audit --package-lock-only --omit=dev --audit-level=high
