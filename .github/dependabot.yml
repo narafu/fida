@@ -38,6 +38,12 @@ updates:
       time: "09:00"
       timezone: Asia/Seoul
     open-pull-requests-limit: 5
+    # JDK·Node 메이저 버전은 코드·빌드 변경이 같이 필요해 직접 올린다
+    ignore:
+      - dependency-name: eclipse-temurin
+        update-types: ["version-update:semver-major"]
+      - dependency-name: node
+        update-types: ["version-update:semver-major"]
 
   # 워크플로 액션은 SHA로 고정돼 있다 — dependabot이 SHA와 버전 주석을 함께 올린다
   - package-ecosystem: github-actions
