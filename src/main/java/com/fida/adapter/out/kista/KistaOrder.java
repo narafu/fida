@@ -10,11 +10,8 @@ record KistaOrder(
         Integer quantity,
         BigDecimal price
 ) {
-    enum OrderType {
-        LOC,   // Limit On Close: 종가 지정가 주문
-        MOC,   // Market On Close: 종가 시장가 주문
-        LIMIT  // 일반 지정가 주문 (fida는 이것만 보낸다)
-    }
+    // kista 계약에는 LOC·MOC도 있지만 fida는 일반 지정가(LIMIT)만 보낸다
+    enum OrderType {LIMIT}
 
     enum OrderDirection {BUY, SELL}
 }
