@@ -4,7 +4,7 @@ lombok                   = "1.18.48"
 spring-dependency-mgmt   = "1.1.7"
 archunit                 = "1.5.1"
 springdoc                = "3.3.0"
-google-api-client        = "2.7.0"
+google-api-client        = "2.9.4"
 google-apis-sheets       = "v4-rev20240514-2.0.0"
 
 [libraries]
