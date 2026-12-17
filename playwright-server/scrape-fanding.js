@@ -8,7 +8,7 @@
 //   FANDING_PASSWORD - 로그인 비밀번호
 //
 // 출력 JSON:
-//   { success: true, postTitle, postDate: "YYYY-MM-DD", postUrl, images: [{ base64, mimeType }] }
+//   { success: true, postTitle, postDate: "YYYY-MM-DD" 또는 null(페이지에서 못 찾음), postUrl, images: [{ base64, mimeType }] }
 //   { success: false, error }
 
 const { launchBrowser } = require('./browser');
@@ -83,16 +83,17 @@ if (!EMAIL || !PASSWORD) {
       return document.title || '';
     });
 
-    // 게시글 날짜 추출
+    // 게시글 날짜 추출 — 못 찾으면 null (Java는 제목 날짜를 먼저 보고, 둘 다 없으면 실패 처리)
+    // 오늘 날짜로 채우지 않는다: 지난 글이 오늘 글로 처리될 수 있고, UTC라 07:00 KST에는 전날이 된다
     const postDate = await page.evaluate(() => {
       const dateEl = document.querySelector('time, [class*="date"], [class*="Date"]');
-      if (!dateEl) return new Date().toISOString().split('T')[0];
+      if (!dateEl) return null;
       const raw = dateEl.getAttribute('datetime') || dateEl.textContent.trim();
       const match = raw.match(/(\d{4})[.\-\/](\d{1,2})[.\-\/](\d{1,2})/);
       if (match) {
         return `${match[1]}-${match[2].padStart(2, '0')}-${match[3].padStart(2, '0')}`;
       }
-      return new Date().toISOString().split('T')[0];
+      return null;
     });
     log(`STEP 4: 제목="${postTitle}", 날짜=${postDate}`);
 

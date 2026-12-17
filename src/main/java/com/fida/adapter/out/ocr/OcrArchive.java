@@ -1,5 +1,6 @@
 package com.fida.adapter.out.ocr;
 
+import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Component;
@@ -10,9 +11,9 @@ import java.nio.charset.StandardCharsets;
 import java.nio.file.FileAlreadyExistsException;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.time.Clock;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
-import java.time.ZoneId;
 import java.time.format.DateTimeFormatter;
 import java.time.format.DateTimeParseException;
 import java.util.Comparator;
@@ -22,10 +23,12 @@ import java.util.stream.Stream;
 // OCR 회귀 자료(원본 이미지·Gemini 원시 응답) 보관 — 실패해도 파이프라인에 영향 없도록 모든 IO 예외를 삼킨다
 @Slf4j
 @Component
+@RequiredArgsConstructor
 public class OcrArchive {
 
-    private static final ZoneId KST = ZoneId.of("Asia/Seoul");
     private static final int RETENTION_DAYS = 60;
+
+    private final Clock clock; // 날짜 폴더 기준(KST) — ClockConfig
 
     @Value("${ocr.archive-path:/state/ocr-archive}")
     private String archivePath; // 보관 루트 (<root>/<yyyy-MM-dd>/<HHmmss>/)
@@ -34,7 +37,7 @@ public class OcrArchive {
     public Path begin(List<byte[]> images) {
         try {
             Path root = Path.of(archivePath);
-            LocalDateTime now = LocalDateTime.now(KST);
+            LocalDateTime now = LocalDateTime.now(clock);
             // 보관 기간이 지난 날짜 폴더 정리
             purgeExpired(root, now.toLocalDate());
             Path run = createRunDir(root.resolve(now.toLocalDate().toString()),

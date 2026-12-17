@@ -120,7 +120,7 @@ class GeminiClient {
         parts.add(Map.of("text", PROMPT));
         for (byte[] img : images) {
             parts.add(Map.of("inline_data", Map.of(
-                    // 스크래퍼 스크린샷은 항상 PNG (playwright-server screenshot type: png)
+                    // 스크래퍼가 게시글 원본 이미지를 PNG로 변환해 보낸다 (playwright-server/post-images.js toPng)
                     "mime_type", "image/png",
                     "data", Base64.getEncoder().encodeToString(img)
             )));

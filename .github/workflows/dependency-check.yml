@@ -1,0 +1,32 @@
+name: Dependency Check
+
+# 알려진 취약점이 있는 의존성을 잡는다 — playwright-server npm audit(PR·주간·수동)
+# Gradle 의존성 검사(dependency submission·dependency-review)는 저장소 의존성 그래프가 꺼져 있어(API 403/404) 넣지 않았다.
+# 켜려면 저장소 Settings > Code security에서 Dependency graph를 먼저 켠다
+# 배포와 무관한 워크플로라 main push에는 돌지 않는다
+on:
+  pull_request:
+  schedule:
+    - cron: '0 0 * * 1'   # 월 09:00 KST
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  npm-audit:
+    name: npm audit (playwright-server)
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    defaults:
+      run:
+        working-directory: playwright-server
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020 # v7.0.0
+        with:
+          node-version: '26'
+
+      # 운영 이미지에 들어가는 의존성만(--omit=dev), high 이상이면 실패 — lock만 읽어 설치·브라우저 다운로드 없음
+      - run: npm audit --package-lock-only --omit=dev --audit-level=high

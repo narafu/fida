@@ -1,6 +1,7 @@
 package com.fida.domain.model;
 
 import com.fida.domain.exception.OcrValidationException;
+import com.fida.domain.exception.StalePostException;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 
@@ -129,5 +130,18 @@ class DomainModelTest {
         assertThatThrownBy(() -> new ParsedOrder(List.of(), sell, BigDecimal.TEN, null, null, 0).requireSubmittable())
                 .isInstanceOf(OcrValidationException.class).hasMessageContaining("holdings=0");
         new ParsedOrder(List.of(), sell, BigDecimal.TEN, null, null, 1).requireSubmittable();
+    }
+
+    @Test
+    @DisplayName("ScrapedPost.requireNotOlderThan은 실행일보다 이른 글만 StalePostException으로 차단")
+    void scrapedPost_requireNotOlderThan_rejects_only_older_posts() {
+        var post = new ScrapedPost("Privacy 1/15", LocalDate.of(2024, 1, 15), "https://fanding.kr/1", List.of(new byte[]{1}));
+
+        assertThatThrownBy(() -> post.requireNotOlderThan(LocalDate.of(2024, 1, 16)))
+                .isInstanceOf(StalePostException.class)
+                .hasMessageContaining("2024-01-15")
+                .hasMessageContaining("https://fanding.kr/1");
+        post.requireNotOlderThan(LocalDate.of(2024, 1, 15));
+        post.requireNotOlderThan(LocalDate.of(2024, 1, 13));
     }
 }

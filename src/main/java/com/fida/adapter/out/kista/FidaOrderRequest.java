@@ -1,6 +1,5 @@
 package com.fida.adapter.out.kista;
 
-import com.fida.domain.model.Order;
 import com.fida.domain.model.OrderItem;
 import com.fida.domain.model.TradingRecord;
 
@@ -17,14 +16,14 @@ record FidaOrderRequest(
         BigDecimal currentCycleRealizedPnl,
         BigDecimal avgPrice,
         int holdings,
-        List<Order> orders
+        List<KistaOrder> orders
 ) {
     public static FidaOrderRequest of(TradingRecord record, String ticker) {
         var parsedOrder = record.order();
 
-        List<Order> orders = Stream.concat(
-                parsedOrder.buyOrders().stream().map(item -> toOrder(item, Order.OrderDirection.BUY)),
-                parsedOrder.sellOrders().stream().map(item -> toOrder(item, Order.OrderDirection.SELL))
+        List<KistaOrder> orders = Stream.concat(
+                parsedOrder.buyOrders().stream().map(item -> toOrder(item, KistaOrder.OrderDirection.BUY)),
+                parsedOrder.sellOrders().stream().map(item -> toOrder(item, KistaOrder.OrderDirection.SELL))
         ).toList();
 
         return new FidaOrderRequest(
@@ -39,7 +38,7 @@ record FidaOrderRequest(
     }
 
     // 검증(TradingRecordService가 OCR 직후 호출하는 requireSubmittable)을 통과한 행만 들어온다 — 가격·수량 기본값 대체 없음
-    private static Order toOrder(OrderItem item, Order.OrderDirection direction) {
-        return new Order(Order.OrderType.LIMIT, direction, item.quantity(), item.price());
+    private static KistaOrder toOrder(OrderItem item, KistaOrder.OrderDirection direction) {
+        return new KistaOrder(KistaOrder.OrderType.LIMIT, direction, item.quantity(), item.price());
     }
 }

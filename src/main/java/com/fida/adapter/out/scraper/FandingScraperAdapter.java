@@ -11,11 +11,16 @@ import org.springframework.web.client.HttpStatusCodeException;
 import org.springframework.web.client.RestClientException;
 import org.springframework.web.client.RestClient;
 
+import java.time.Clock;
 import java.time.DateTimeException;
 import java.time.LocalDate;
+import java.time.temporal.ChronoUnit;
 import java.util.Base64;
+import java.util.Comparator;
 import java.util.List;
+import java.util.Objects;
 import java.util.regex.Pattern;
+import java.util.stream.IntStream;
 
 @Slf4j
 @Component
@@ -29,6 +34,7 @@ public class FandingScraperAdapter implements ScraperPort {
     private String scraperUrl;
 
     private final RestClient scraperRestClient; // 스크래핑 전용 긴 readTimeout 빈 (RestClientConfig)
+    private final Clock clock; // 제목 연도 판단 기준(KST 오늘) — ClockConfig
 
     @Override
     public ScrapedPost scrape() {
@@ -59,12 +65,15 @@ public class FandingScraperAdapter implements ScraperPort {
             throw new ScraperException("매매표 이미지(" + (TRADE_TABLE_IMAGE_INDEX + 1) + "번째) 없음: 이미지 " + count + "개");
         }
         List<byte[]> images = List.of(decodeImage(response.images().get(TRADE_TABLE_IMAGE_INDEX)));
-        LocalDate postDate = resolveDateFromTitle(response.postTitle());
+        LocalDate today = LocalDate.now(clock);
+        LocalDate postDate = resolveDateFromTitle(response.postTitle(), today);
         if (postDate == null) {
             postDate = parsePostDate(response.postDate());
         }
         if (postDate == null) {
-            postDate = LocalDate.now();
+            // 오늘로 대신하면 지난 글 검사를 늘 통과해 어제 글이 오늘 매매로 전송될 수 있다
+            throw new ScraperException("게시글 날짜 확인 불가(제목·postDate 모두 없음): title="
+                    + response.postTitle() + " url=" + response.postUrl());
         }
         return new ScrapedPost(response.postTitle(), postDate, response.postUrl(), images);
     }
@@ -80,36 +89,37 @@ public class FandingScraperAdapter implements ScraperPort {
         }
     }
 
-    // 날짜 2순위 — 파싱 불가면 3순위(오늘)로 넘김
+    // 날짜 2순위 — 파싱 불가면 null (제목·postDate 모두 없으면 실패)
     private LocalDate parsePostDate(String postDate) {
         if (postDate == null) return null;
         try {
             return LocalDate.parse(postDate);
         } catch (DateTimeException e) {
-            log.warn("postDate 파싱 실패, 오늘 날짜로 대체: {}", postDate);
+            log.warn("postDate 파싱 실패: {}", postDate);
             return null;
         }
     }
 
     private static final Pattern TITLE_DATE_PATTERN = Pattern.compile("(\\d{1,2})/(\\d{1,2})");
 
-    private LocalDate resolveDateFromTitle(String title) {
-        return resolveDateFromTitle(title, LocalDate.now());
-    }
-
+    // 제목의 M/D에는 연도가 없다 — 작년·올해·내년 중 오늘과 가장 가까운 날로 해석
+    // 연말에 다음 해 첫 거래일 글("1/4")을 처리하거나 연초에 지난 연말 글("12/31")을 처리해도 연도가 맞는다
     LocalDate resolveDateFromTitle(String title, LocalDate today) {
         if (title == null) return null;
         var m = TITLE_DATE_PATTERN.matcher(title);
         if (!m.find()) return null;
+        int month = Integer.parseInt(m.group(1));
+        int day = Integer.parseInt(m.group(2));
+        return IntStream.rangeClosed(today.getYear() - 1, today.getYear() + 1)
+                .mapToObj(year -> dateOrNull(year, month, day))
+                .filter(Objects::nonNull)
+                .min(Comparator.comparingLong(candidate -> Math.abs(ChronoUnit.DAYS.between(today, candidate))))
+                .orElse(null);
+    }
+
+    private static LocalDate dateOrNull(int year, int month, int day) {
         try {
-            LocalDate candidate = LocalDate.of(today.getYear(),
-                    Integer.parseInt(m.group(1)),
-                    Integer.parseInt(m.group(2)));
-            // 연초에 전년도 연말 게시글을 처리하는 경우: 6개월 초과 미래 날짜는 전년도로 해석
-            if (candidate.isAfter(today.plusMonths(6))) {
-                candidate = candidate.minusYears(1);
-            }
-            return candidate;
+            return LocalDate.of(year, month, day);
         } catch (DateTimeException e) {
             return null;
         }

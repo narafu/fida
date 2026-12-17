@@ -52,9 +52,9 @@ docs/ 전체 = 1,988줄·약 76KB로 어떤 CLAUDE.md/코드에서도 링크되�
 - L104 배포 가드 "06:50~07:45 KST"는 server-deploy.yml(`now<=745`)과 일치. 그러나 deploy/server/README.md L98은 "06:50~07:30", oci-migration-plan.md도 "06:50~07:30" -- README·plan이 낡음(CLAUDE.md는 맞음).
 - L104~124 Current Status는 2026-08-04 사건(권한 2건, 개행 누락), healthchecks.io 설정 완료, Render/Fly 폐기 완료 등 완료 이력이 ~25줄. 폐기된 Render/Fly.io 서술은 "완전 폐기 완료" 이력 형태로만 남음(L111 `srv-d8m9...` ID, 불필요).
 - L111 "2026-08-05 07:00 KST 다음 실행에서 확인 필요" -- 3개월 전 날짜, 검증 결과 미갱신.
-- L126~131 Secrets: `/Users/phs/secret/google-sheet-secret.json` 로컬 경로(개인 환경)이고 README에도 동일 경로 중복.
+- L126~131 Secrets: 서비스 계정 JSON의 로컬 절대 경로(개인 환경, 2026-12-17 저장소에서 제거)이고 README에도 동일 경로 중복.
 - L68 `GH Actions one-shot` Commands(`docker compose run ... job`)는 fida-schedule.yml 존재로 유효.
-- 존재하지 않는 파일 참조: `/Users/phs/.claude/plans/fanding-auto-trade-kis-n8n-linked-fountain.md`(L148, 레포 외부, 존재 미확인 -- 이 조사에서 열어보지 않음).
+- 존재하지 않는 파일 참조: 개인 홈의 `.claude/plans/` 계획 문서(L148, 레포 외부, 존재 미확인 -- 이 조사에서 열어보지 않음).
 
 **deploy/server/README.md**
 - L98 가드 시간대 06:50~07:30 (실제 07:45) 낡음.
@@ -68,7 +68,7 @@ docs/ 전체 = 1,988줄·약 76KB로 어떤 CLAUDE.md/코드에서도 링크되�
 
 **playwright-server/CLAUDE.md**: `GET /scrape`·`/health`·503 동시실행 방지 기술. scrape-server.js 확인 -- execFile 170s 등 일치. Gotchas 3번째(".gitignore의 `.env*`가 .env.example 차단")는 현재 .gitignore에 `!.env.example` 존재해 해결된 과거 사건.
 
-## 2. 메모리 (/Users/phs/.claude/projects/-Users-phs-workspace-fida/memory/, 5파일 83줄 / 6,667B)
+## 2. 메모리 (개인 홈의 Claude Code 프로젝트 메모리 폴더, 5파일 83줄 / 6,667B)
 
 | 파일 | 줄 | B | 요약 | 중복/낡음 |
 |---|---|---|---|---|
@@ -149,4 +149,4 @@ docs/ 전체 = 1,988줄·약 76KB로 어떤 CLAUDE.md/코드에서도 링크되�
 - fida 서버: CLAUDE.md L104에 IP `168.110.113.178`, 도메인 `fida.kista-app.com`, 배포경로 `/opt/fida/`만 기록. **SSH 사용자/키 경로는 fida 레포 어디에도 없음**(deploy/server/README.md는 `<server>` 플레이스홀더, GitHub Secrets `SERVER_USER`/`SERVER_SSH_KEY`/`SERVER_SSH_PORT`에만 존재). 서버 호스트 공개키는 server-deploy.yml:17 `SERVER_HOST_KEY`.
 - 수동 트리거/터널: deploy/server/README.md "수동 트리거" 절(`docker exec fida wget ... /api/fida/orders`, `ssh -L 7070:...`).
 - kista-api 서버(별도 인스턴스) 접속 정보: 메모리 project_oci_migration_complete.md에 ssh 명령 1줄 (fida 서버가 아님; 실제 접속은 로컬 `~/.ssh/config`의 Host `kista-server`/`fida-server` 사용; 같은 키/사용자가 fida 서버에도 쓰이는지는 문서에 없음, 가정 금지).
-- 로컬 시크릿 원본 경로: `/Users/phs/secret/google-sheet-secret.json`(CLAUDE.md, README).
+- 로컬 시크릿 원본 절대 경로가 CLAUDE.md, README에 적혀 있었다(2026-12-17 제거).

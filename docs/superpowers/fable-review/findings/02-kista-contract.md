@@ -1,6 +1,6 @@
 # 02. fida ↔ kista-api 계약 조사 (읽기 전용, 2026-11-12)
 
-경로 약어: F = `/Users/phs/workspace/kista/fida/src/main/java/com/fida`, K = `/Users/phs/workspace/kista/kista-api`, KT = `K/trading-core/src/main/java/com/kista/tradingcore`, KS = `K/shared/src/main/java/com/kista/shared`.
+경로 약어: F = fida 레포 `src/main/java/com/fida`, K = kista-api 레포 루트, KT = `K/trading-core/src/main/java/com/kista/tradingcore`, KS = `K/shared/src/main/java/com/kista/shared`.
 
 ## 1. 엔드포인트·인증·상태 코드·멱등
 

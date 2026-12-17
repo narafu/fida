@@ -29,7 +29,7 @@ curl -X POST http://localhost:7070/api/fida/orders                            # 
 
 ## Architecture
 
-Hexagonal Architecture — ArchUnit 테스트로 의존성 방향(`adapter → application(port 경유) → domain`) 강제. ArchUnit은 Java 25 클래스 파일(major 69)을 읽는 버전(현재 1.5.1)이어야 한다 — 1.3.0은 클래스를 못 읽고, `failOnEmptyShould=false`면 그 상태로 검사 없이 통과한다.
+Hexagonal Architecture — ArchUnit 테스트로 의존성 방향(`adapter → application(port 경유) → domain`) 강제. ArchUnit은 Java 25 클래스 파일(major 69)을 읽는 버전(현재 1.5.1)이어야 한다 — 1.3.0은 클래스를 못 읽어 검사 대상이 빈다. `src/test/resources/archunit.properties`의 `failOnEmptyShould=true`로 대상이 빈 규칙은 실패하게 해 두었다(조용히 통과하지 않게).
 
 ```
 domain/model/         ← 외부 의존성 0 (Spring 어노테이션 금지), record 사용

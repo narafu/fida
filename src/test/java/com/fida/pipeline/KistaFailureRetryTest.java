@@ -21,8 +21,11 @@ import org.mockito.ArgumentCaptor;
 import org.springframework.scheduling.TaskScheduler;
 
 import java.math.BigDecimal;
+import java.time.Clock;
 import java.time.Instant;
 import java.time.LocalDate;
+import java.time.ZoneId;
+import java.time.ZonedDateTime;
 import java.util.List;
 import java.util.UUID;
 
@@ -51,9 +54,13 @@ class KistaFailureRetryTest {
     private final HeartbeatPort heartbeat = mock(HeartbeatPort.class);
     private final TaskScheduler taskScheduler = mock(TaskScheduler.class);
 
+    // 게시글 날짜(2026-12-15) 07:00 KST 실행으로 고정 — 지난 글 판정에 걸리지 않게
+    private static final Clock RUN_DAY = Clock.fixed(
+            ZonedDateTime.of(2026, 12, 15, 7, 0, 0, 0, ZoneId.of("Asia/Seoul")).toInstant(), ZoneId.of("Asia/Seoul"));
+
     // 실제 서비스 + 실제 스케줄러 조합
     private final FandingScheduler scheduler = new FandingScheduler(
-            new TradingRecordService(scraper, ocr, sheet, notify, kista), notify, heartbeat, taskScheduler);
+            new TradingRecordService(scraper, ocr, sheet, notify, kista, RUN_DAY), notify, heartbeat, taskScheduler);
 
     @BeforeEach
     void setUp() {

@@ -23,11 +23,14 @@ COPY --from=builder /workspace/build/libs/app.jar app.jar
 
 # JVM 옵션: 컨테이너 메모리 인식 + ZGC (Virtual Threads와 궁합 좋음)
 # user.timezone: 컨테이너 기본 UTC면 07:00 KST 실행 시 LocalDate.now()가 전날이 되므로 KST 고정
+# ExitOnOutOfMemoryError: 메모리 부족 시 반쯤 살아 있는 상태로 남지 않고 종료 → restart 정책으로 재기동
 ENV JAVA_OPTS="-XX:MaxRAMPercentage=75.0 \
                -XX:+UseZGC \
+               -XX:+ExitOnOutOfMemoryError \
                -Duser.timezone=Asia/Seoul \
                -Djava.security.egd=file:/dev/./urandom"
 
 EXPOSE 7070
 
-ENTRYPOINT ["sh", "-c", "java $JAVA_OPTS -jar app.jar"]
+# exec: 셸 구현(지금 Alpine sh는 마지막 명령을 exec한다)에 기대지 않고 java가 PID 1이 되도록 보장 — docker stop의 SIGTERM을 java가 직접 받아 server.shutdown: graceful이 동작
+ENTRYPOINT ["sh", "-c", "exec java $JAVA_OPTS -jar app.jar"]

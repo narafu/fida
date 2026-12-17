@@ -14,6 +14,8 @@ import lombok.extern.slf4j.Slf4j;
 import org.springframework.context.annotation.Lazy;
 import org.springframework.stereotype.Service;
 
+import java.time.Clock;
+import java.time.LocalDate;
 import java.util.ArrayList;
 import java.util.List;
 
@@ -26,20 +28,24 @@ public class TradingRecordService implements ProcessTradingRecordUseCase {
     private final SheetPort sheet;
     private final NotifyPort notify;
     private final KistaPort kista;
+    private final Clock clock; // 실행일(KST) 판단 기준 — ClockConfig
 
     public TradingRecordService(ScraperPort scraper, OcrPort ocr, @Lazy SheetPort sheet,
-                                NotifyPort notify, KistaPort kista) {
+                                NotifyPort notify, KistaPort kista, Clock clock) {
         this.scraper = scraper;
         this.ocr = ocr;
         this.sheet = sheet;
         this.notify = notify;
         this.kista = kista;
+        this.clock = clock;
     }
 
     @Override
     public void process() {
         long startedAt = System.currentTimeMillis();
-        processPost(scraper.scrape());
+        var post = scraper.scrape();
+        post.requireNotOlderThan(LocalDate.now(clock)); // 지난 글이면 OCR 전에 실패 → 07:20 재시도
+        processPost(post);
         // 서버 로그만으로 실행 결과를 확인할 수 있도록 전체 완료·소요 시간 기록
         log.info("파이프라인 완료 ({}ms)", System.currentTimeMillis() - startedAt);
     }

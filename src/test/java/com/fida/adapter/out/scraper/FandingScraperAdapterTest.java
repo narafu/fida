@@ -11,7 +11,9 @@ import org.springframework.test.util.ReflectionTestUtils;
 import org.springframework.test.web.client.MockRestServiceServer;
 import org.springframework.web.client.RestClient;
 
+import java.time.Clock;
 import java.time.LocalDate;
+import java.time.ZoneId;
 import java.util.Base64;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -26,6 +28,11 @@ class FandingScraperAdapterTest {
 
     private static final String SCRAPER_URL = "http://playwright-server:3000/scrape";
 
+    // 2026-12-15(화) 07:00 KST 실행으로 고정
+    private static final ZoneId KST = ZoneId.of("Asia/Seoul");
+    private static final LocalDate TODAY = LocalDate.of(2026, 12, 15);
+    private static final Clock CLOCK = Clock.fixed(TODAY.atTime(7, 0).atZone(KST).toInstant(), KST);
+
     private MockRestServiceServer mockServer;
     private FandingScraperAdapter adapter;
 
@@ -33,7 +40,7 @@ class FandingScraperAdapterTest {
     void setUp() {
         var builder = RestClient.builder();
         mockServer = MockRestServiceServer.bindTo(builder).build();
-        adapter = new FandingScraperAdapter(builder.build());
+        adapter = new FandingScraperAdapter(builder.build(), CLOCK);
         ReflectionTestUtils.setField(adapter, "scraperUrl", SCRAPER_URL);
     }
 
@@ -159,8 +166,8 @@ class FandingScraperAdapterTest {
         String json = """
                 {
                   "success": true,
-                  "postTitle": "Privacy 5/7 _ SOXL 매매기록",
-                  "postDate": "2026-05-06",
+                  "postTitle": "Privacy 12/16 _ SOXL 매매기록",
+                  "postDate": "2026-12-15",
                   "postUrl": "https://fanding.kr/post/2",
                   "images": [{"base64": "%1$s"}, {"base64": "%1$s"}, {"base64": "%1$s"}]
                 }
@@ -171,7 +178,7 @@ class FandingScraperAdapterTest {
 
         ScrapedPost result = adapter.scrape();
 
-        assertThat(result.postDate()).isEqualTo(LocalDate.of(LocalDate.now().getYear(), 5, 7));
+        assertThat(result.postDate()).isEqualTo(LocalDate.of(2026, 12, 16));
     }
 
     @Test
@@ -198,8 +205,8 @@ class FandingScraperAdapterTest {
     }
 
     @Test
-    @DisplayName("제목에 M/D 없고 postDate도 없으면 오늘 날짜를 사용한다")
-    void scrape_falls_back_to_today_when_no_date_available() {
+    @DisplayName("제목에 M/D 없고 postDate도 없으면 ScraperException을 던진다 (오늘로 대신하지 않음)")
+    void scrape_throws_when_no_date_available() {
         byte[] imageBytes = {10, 20, 30};
         String base64 = Base64.getEncoder().encodeToString(imageBytes);
         String json = """
@@ -214,9 +221,11 @@ class FandingScraperAdapterTest {
         mockServer.expect(requestTo(SCRAPER_URL))
                 .andRespond(withSuccess(json, MediaType.APPLICATION_JSON));
 
-        ScrapedPost result = adapter.scrape();
-
-        assertThat(result.postDate()).isEqualTo(LocalDate.now());
+        assertThatThrownBy(() -> adapter.scrape())
+                .isInstanceOf(ScraperException.class)
+                .hasMessageContaining("날짜 확인 불가")
+                .hasMessageContaining("SOXL 매매기록")
+                .hasMessageContaining("https://fanding.kr/post/4");
     }
 
     @Test
@@ -226,6 +235,15 @@ class FandingScraperAdapterTest {
         var result = adapter.resolveDateFromTitle("Privacy 12/31 _ SOXL 매매기록", LocalDate.of(2027, 1, 1));
 
         assertThat(result).isEqualTo(LocalDate.of(2026, 12, 31));
+    }
+
+    @Test
+    @DisplayName("연말에 다음 해 첫 거래일 제목을 처리하면 다음 해 날짜로 해석한다")
+    void resolveDateFromTitle_interprets_early_january_as_next_year() {
+        // 2026-12-31(목) 실행, 1/1(금) 휴장·1/2(토)라 다음 거래일 글 제목은 "1/4" → 2026-01-04가 아닌 2027-01-04
+        var result = adapter.resolveDateFromTitle("Privacy 1/4 _ SOXL 매매기록", LocalDate.of(2026, 12, 31));
+
+        assertThat(result).isEqualTo(LocalDate.of(2027, 1, 4));
     }
 
     @Test
@@ -252,8 +270,8 @@ class FandingScraperAdapterTest {
     }
 
     @Test
-    @DisplayName("postDate 형식이 잘못되면 오늘 날짜로 대체한다")
-    void scrape_falls_back_to_today_when_postDate_unparseable() {
+    @DisplayName("제목에 M/D 없고 postDate 형식이 잘못되면 ScraperException을 던진다")
+    void scrape_throws_when_postDate_unparseable_and_no_title_date() {
         String json = """
                 {"success": true, "postTitle": "제목", "postDate": "2024.01.15", "postUrl": "https://fanding.kr/post/1",
                  "images": [{"base64": "QQ=="}, {"base64": "QQ=="}, {"base64": "QQ=="}]}
@@ -261,6 +279,8 @@ class FandingScraperAdapterTest {
         mockServer.expect(requestTo(SCRAPER_URL))
                 .andRespond(withSuccess(json, MediaType.APPLICATION_JSON));
 
-        assertThat(adapter.scrape().postDate()).isEqualTo(LocalDate.now());
+        assertThatThrownBy(() -> adapter.scrape())
+                .isInstanceOf(ScraperException.class)
+                .hasMessageContaining("날짜 확인 불가");
     }
 }

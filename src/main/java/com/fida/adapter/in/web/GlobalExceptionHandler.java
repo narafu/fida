@@ -6,6 +6,7 @@ import com.fida.domain.exception.OcrException;
 import com.fida.domain.exception.OcrValidationException;
 import com.fida.domain.exception.ScraperException;
 import com.fida.domain.exception.SheetException;
+import com.fida.domain.exception.StalePostException;
 import com.fida.domain.exception.NotifyException;
 import com.fida.domain.port.out.NotifyPort;
 import lombok.RequiredArgsConstructor;
@@ -35,6 +36,16 @@ public class GlobalExceptionHandler {
         notifyPort.notifyApplicationFailure("HTTP scraper", ex);
         ProblemDetail detail = ProblemDetail.forStatusAndDetail(HttpStatus.SERVICE_UNAVAILABLE, ex.getMessage());
         detail.setTitle("Scraper Unavailable");
+        return detail;
+    }
+
+    // 새 게시글이 아직 없음 — 스크래퍼 장애가 아니라 원천 데이터가 아직 없는 상태라 제목을 나눠 503으로 알린다
+    @ExceptionHandler(StalePostException.class)
+    public ProblemDetail handleStalePost(StalePostException ex) {
+        log.warn("StalePostException: {}", ex.getMessage());
+        notifyPort.notifyApplicationFailure("HTTP stale post", ex);
+        ProblemDetail detail = ProblemDetail.forStatusAndDetail(HttpStatus.SERVICE_UNAVAILABLE, ex.getMessage());
+        detail.setTitle("No New Post");
         return detail;
     }
 
