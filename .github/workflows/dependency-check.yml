@@ -1,8 +1,8 @@
 name: Dependency Check
 
-# 알려진 취약점이 있는 의존성을 잡는다
-# - PR: 새로 들어오는 의존성(Gradle·npm·액션)을 dependency-review로 검사, high 이상이면 실패
-# - 주간·수동: Gradle 의존성 그래프를 GitHub에 올려 Dependabot 보안 알림이 Gradle 의존성까지 보게 하고, npm audit을 돌린다
+# 알려진 취약점이 있는 의존성을 잡는다 — playwright-server npm audit(PR·주간·수동)
+# Gradle 의존성 검사(dependency submission·dependency-review)는 저장소 의존성 그래프가 꺼져 있어(API 403/404) 넣지 않았다.
+# 켜려면 저장소 Settings > Code security에서 Dependency graph를 먼저 켠다
 # 배포와 무관한 워크플로라 main push에는 돌지 않는다
 on:
   pull_request:
@@ -14,37 +14,6 @@ permissions:
   contents: read
 
 jobs:
-  gradle-graph:
-    name: Gradle dependency graph
-    runs-on: ubuntu-latest
-    timeout-minutes: 15
-    permissions:
-      contents: write   # 의존성 그래프 제출(dependency submission API)
-    steps:
-      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
-
-      - uses: actions/setup-java@cf277c60eb25467037889841efdb72551f06f6c3 # v4.9.1
-        with:
-          distribution: temurin
-          java-version: '21'
-
-      - uses: gradle/actions/dependency-submission@748248ddd2a24f49513d8f472f81c3a07d4d50e1 # v4.4.4
-
-  dependency-review:
-    name: Dependency review
-    if: github.event_name == 'pull_request'
-    needs: gradle-graph
-    runs-on: ubuntu-latest
-    timeout-minutes: 10
-    steps:
-      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
-
-      # Gradle 그래프 제출이 반영되기 전에 비교하면 경고가 나므로 재시도 허용
-      - uses: actions/dependency-review-action@2031cfc080254a8a887f58cffee85186f0e49e48 # v4.9.0
-        with:
-          fail-on-severity: high
-          retry-on-snapshot-warnings: true
-
   npm-audit:
     name: npm audit (playwright-server)
     runs-on: ubuntu-latest

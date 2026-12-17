@@ -50,7 +50,7 @@
 - 2026-12-17 점검 문서(fida 코드 점검, main 85110fb 기준) 반영, 브랜치 `duet/chore/review-fixes-1217`(main 미병합):
   - 실행일(KST)보다 이른 게시글은 `StalePostException`으로 실패 → 07:20 재시도. 07:00에 새 글이 없으면 어제 글을 다시 처리하고 성공으로 끝나던 문제. 기준은 `findings/05`(제목 날짜 ≥ 게시일, 토요일 실행은 다음 월요일 글). 제목 M/D의 연도는 실행일에 가장 가까운 해로 정함(12-31 실행에 "1/2"가 그해 1월로 잡히던 문제)
   - 게시글 날짜는 제목 M/D → 스크래퍼 `postDate` 순으로 정하고, 둘 다 없으면 `ScraperException`으로 실패(오늘로 대신하면 지난 글 검사를 늘 통과). 스크래퍼는 날짜를 못 찾으면 UTC 오늘 대신 null을 보냄
-  - dependabot(gradle·npm·docker·actions 주 1회) + 의존성 검사 워크플로(dependency review, npm audit)
+  - dependabot(gradle·npm·docker·actions 주 1회) + 의존성 검사 워크플로(playwright-server npm audit). Gradle 검사(dependency review·그래프 제출)는 저장소 의존성 그래프가 꺼져 있어(API 403/404) 빼 둠 — 켜려면 Settings > Code security > Dependency graph
   - 스프링 컨텍스트 기동 테스트(`FidaApplicationContextTest`, 스케줄러 끔)
   - Dockerfile `exec java` + `-XX:+ExitOnOutOfMemoryError`
   - 운영 `KISTA_URL` 기본값 제거(비면 기동 실패, local 프로필만 공개 주소 기본값)
