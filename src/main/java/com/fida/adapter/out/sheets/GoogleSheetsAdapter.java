@@ -18,6 +18,7 @@ import java.io.IOException;
 import java.math.BigDecimal;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Optional;
 
 @Slf4j
 @Component
@@ -26,6 +27,7 @@ import java.util.List;
 public class GoogleSheetsAdapter implements SheetPort {
 
     private static final int MAX_RETRIES = 3;
+    private static final int SHEET_ROWS_PER_SIDE = 3; // 매수 C2:D4, 매도 C5:D7
     // 테스트에서 ReflectionTestUtils로 0으로 설정 가능
     long retryDelayMs = 2_000L;
 
@@ -84,6 +86,8 @@ public class GoogleSheetsAdapter implements SheetPort {
     }
 
     List<ValueRange> buildRangeData(TradingRecord record) {
+        warnIfTruncated("매수", record.order().buyOrders(), record);
+        warnIfTruncated("매도", record.order().sellOrders(), record);
         List<OrderItem> buy = padTo3(record.order().buyOrders());
         List<OrderItem> sell = padTo3(record.order().sellOrders());
 
@@ -111,9 +115,23 @@ public class GoogleSheetsAdapter implements SheetPort {
                 .setValues(List.of(List.of(value)));
     }
 
+    // 시트 칸은 매수·매도 각 3줄뿐 — 4번째 줄부터는 시트에 빠진다(텔레그램·KISTA에는 전부 간다). 조용히 잘리지 않게 경고만 남긴다
+    private void warnIfTruncated(String side, List<OrderItem> items, TradingRecord record) {
+        truncationWarning(side, items.size())
+                .ifPresent(msg -> log.warn("{} date={}", msg, record.date()));
+    }
+
+    static Optional<String> truncationWarning(String side, int rows) {
+        if (rows <= SHEET_ROWS_PER_SIDE) {
+            return Optional.empty();
+        }
+        return Optional.of("시트에는 " + side + " " + rows + "줄 중 " + SHEET_ROWS_PER_SIDE
+                + "줄만 기록됨 (나머지는 텔레그램·KISTA에만 반영)");
+    }
+
     private List<OrderItem> padTo3(List<OrderItem> items) {
         List<OrderItem> padded = new ArrayList<>(items);
-        while (padded.size() < 3) {
+        while (padded.size() < SHEET_ROWS_PER_SIDE) {
             padded.add(new OrderItem(null, null));
         }
         return padded;

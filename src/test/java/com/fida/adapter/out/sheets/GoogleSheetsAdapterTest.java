@@ -121,4 +121,29 @@ class GoogleSheetsAdapterTest {
         assertThat(vr).as("range %s not found", rangeName).isNotNull();
         assertThat(vr.getValues().get(0).get(0)).isEqualTo(expected);
     }
+
+    @Test
+    @DisplayName("매수가 3줄을 넘으면 앞 3줄만 시트에 쓴다")
+    void more_than_three_buy_rows_writes_first_three() {
+        List<OrderItem> buy = List.of(
+                new OrderItem(new BigDecimal("75000"), "1"),
+                new OrderItem(new BigDecimal("74000"), "1"),
+                new OrderItem(new BigDecimal("73000"), "1"),
+                new OrderItem(new BigDecimal("72000"), "1")
+        );
+        TradingRecord record = recordWith(new ParsedOrder(buy, List.of(), null, null, null, 4));
+
+        List<ValueRange> ranges = adapter.buildRangeData(record);
+
+        assertCellValue(ranges, SHEET_NAME + "!C4", "73000");
+        assertThat(ranges).noneMatch(r -> r.getValues().get(0).get(0).equals("72000"));
+    }
+
+    @Test
+    @DisplayName("3줄을 넘을 때만 잘림 경고 문구를 만든다")
+    void truncation_warning_only_over_three_rows() {
+        assertThat(GoogleSheetsAdapter.truncationWarning("매수", 3)).isEmpty();
+        assertThat(GoogleSheetsAdapter.truncationWarning("매수", 4))
+                .hasValueSatisfying(msg -> assertThat(msg).contains("매수 4줄 중 3줄만 기록됨"));
+    }
 }
