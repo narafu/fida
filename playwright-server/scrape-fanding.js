@@ -83,8 +83,8 @@ if (!EMAIL || !PASSWORD) {
       return document.title || '';
     });
 
-    // 게시글 날짜 추출 — 못 찾으면 null을 보내 Java 쪽 KST 폴백에 맡긴다
-    // (new Date().toISOString()은 UTC라 07:00 KST 실행 시 전날 날짜가 된다)
+    // 게시글 날짜 추출 — 못 찾으면 null (Java는 제목 날짜를 먼저 보고, 둘 다 없으면 실패 처리)
+    // 오늘 날짜로 채우지 않는다: 지난 글이 오늘 글로 처리될 수 있고, UTC라 07:00 KST에는 전날이 된다
     const postDate = await page.evaluate(() => {
       const dateEl = document.querySelector('time, [class*="date"], [class*="Date"]');
       if (!dateEl) return null;

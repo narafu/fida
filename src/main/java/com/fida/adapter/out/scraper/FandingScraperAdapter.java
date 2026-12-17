@@ -34,7 +34,7 @@ public class FandingScraperAdapter implements ScraperPort {
     private String scraperUrl;
 
     private final RestClient scraperRestClient; // 스크래핑 전용 긴 readTimeout 빈 (RestClientConfig)
-    private final Clock clock; // 날짜 폴백·제목 연도 판단 기준(KST) — ClockConfig
+    private final Clock clock; // 제목 연도 판단 기준(KST 오늘) — ClockConfig
 
     @Override
     public ScrapedPost scrape() {
@@ -71,7 +71,9 @@ public class FandingScraperAdapter implements ScraperPort {
             postDate = parsePostDate(response.postDate());
         }
         if (postDate == null) {
-            postDate = today;
+            // 오늘로 대신하면 지난 글 검사를 늘 통과해 어제 글이 오늘 매매로 전송될 수 있다
+            throw new ScraperException("게시글 날짜 확인 불가(제목·postDate 모두 없음): title="
+                    + response.postTitle() + " url=" + response.postUrl());
         }
         return new ScrapedPost(response.postTitle(), postDate, response.postUrl(), images);
     }
@@ -87,13 +89,13 @@ public class FandingScraperAdapter implements ScraperPort {
         }
     }
 
-    // 날짜 2순위 — 파싱 불가면 3순위(오늘)로 넘김
+    // 날짜 2순위 — 파싱 불가면 null (제목·postDate 모두 없으면 실패)
     private LocalDate parsePostDate(String postDate) {
         if (postDate == null) return null;
         try {
             return LocalDate.parse(postDate);
         } catch (DateTimeException e) {
-            log.warn("postDate 파싱 실패, 오늘 날짜로 대체: {}", postDate);
+            log.warn("postDate 파싱 실패: {}", postDate);
             return null;
         }
     }

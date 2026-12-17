@@ -205,8 +205,8 @@ class FandingScraperAdapterTest {
     }
 
     @Test
-    @DisplayName("제목에 M/D 없고 postDate도 없으면 오늘 날짜를 사용한다")
-    void scrape_falls_back_to_today_when_no_date_available() {
+    @DisplayName("제목에 M/D 없고 postDate도 없으면 ScraperException을 던진다 (오늘로 대신하지 않음)")
+    void scrape_throws_when_no_date_available() {
         byte[] imageBytes = {10, 20, 30};
         String base64 = Base64.getEncoder().encodeToString(imageBytes);
         String json = """
@@ -221,9 +221,11 @@ class FandingScraperAdapterTest {
         mockServer.expect(requestTo(SCRAPER_URL))
                 .andRespond(withSuccess(json, MediaType.APPLICATION_JSON));
 
-        ScrapedPost result = adapter.scrape();
-
-        assertThat(result.postDate()).isEqualTo(TODAY);
+        assertThatThrownBy(() -> adapter.scrape())
+                .isInstanceOf(ScraperException.class)
+                .hasMessageContaining("날짜 확인 불가")
+                .hasMessageContaining("SOXL 매매기록")
+                .hasMessageContaining("https://fanding.kr/post/4");
     }
 
     @Test
@@ -268,8 +270,8 @@ class FandingScraperAdapterTest {
     }
 
     @Test
-    @DisplayName("postDate 형식이 잘못되면 오늘 날짜로 대체한다")
-    void scrape_falls_back_to_today_when_postDate_unparseable() {
+    @DisplayName("제목에 M/D 없고 postDate 형식이 잘못되면 ScraperException을 던진다")
+    void scrape_throws_when_postDate_unparseable_and_no_title_date() {
         String json = """
                 {"success": true, "postTitle": "제목", "postDate": "2024.01.15", "postUrl": "https://fanding.kr/post/1",
                  "images": [{"base64": "QQ=="}, {"base64": "QQ=="}, {"base64": "QQ=="}]}
@@ -277,6 +279,8 @@ class FandingScraperAdapterTest {
         mockServer.expect(requestTo(SCRAPER_URL))
                 .andRespond(withSuccess(json, MediaType.APPLICATION_JSON));
 
-        assertThat(adapter.scrape().postDate()).isEqualTo(TODAY);
+        assertThatThrownBy(() -> adapter.scrape())
+                .isInstanceOf(ScraperException.class)
+                .hasMessageContaining("날짜 확인 불가");
     }
 }
