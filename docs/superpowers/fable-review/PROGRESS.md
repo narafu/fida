@@ -53,6 +53,6 @@
   - dependabot(gradle·npm·docker·actions 주 1회) + 의존성 검사 워크플로(playwright-server npm audit). Gradle 검사(dependency review·그래프 제출)는 저장소 의존성 그래프가 꺼져 있어(API 403/404) 빼 둠 — 켜려면 Settings > Code security > Dependency graph
   - 스프링 컨텍스트 기동 테스트(`FidaApplicationContextTest`, 스케줄러 끔)
   - Dockerfile `exec java` + `-XX:+ExitOnOutOfMemoryError`
-  - 운영 `KISTA_URL` 기본값 제거(비면 기동 실패, local 프로필만 공개 주소 기본값)
+  - 운영 `KISTA_URL` 기본값 제거(변수가 없으면 기동 실패, 빈 값은 잡지 못함, local 프로필만 공개 주소 기본값)
   - 배포 워크플로: 문서만 바뀐 push 제외, concurrency, `packages: write`는 build job만, 외부 액션 SHA 고정
   - 시트 3줄 초과 시 경고 로그, 전송용 `Order`를 kista 어댑터(`KistaOrder`)로 이동, 낡은 주석·로컬 절대 경로 정리
