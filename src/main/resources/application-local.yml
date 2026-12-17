@@ -1,3 +1,6 @@
 logging:
   level:
     com.fida: DEBUG
+
+kista:
+  url: ${KISTA_URL:https://api.kista-app.com}   # 로컬만 공개 주소 기본값

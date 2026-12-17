@@ -27,7 +27,7 @@
 
 `/opt/fida/.env`는 kista-infra `secrets/fida.env`(sops)가 배포마다 렌더링한다. 서버에서 직접 편집하지 말고 infra 레포에서 바꾼다. compose가 `FANDING_EMAIL`·`FANDING_PASSWORD`를 이 파일에서 보간해 playwright-server에 넘긴다.
 
-`.env` 반영 후 각 줄이 개행으로 분리됐는지 `cat -A /opt/fida/.env`로 확인할 것 — 붙여넣기 방식에 따라 개행이 누락되면 두 변수가 한 줄로 합쳐져(예: `INTERNAL_API_TOKEN=...KISTA_URL=...`) 뒤 변수가 통째로 앞 변수 값에 흡수되고, 애플리케이션은 조용히 `application.yml` 기본값으로 폴백한다(에러 로그 없이 발생하는 실패라 발견이 어려움)
+`.env` 반영 후 각 줄이 개행으로 분리됐는지 `cat -A /opt/fida/.env`로 확인할 것 — 붙여넣기 방식에 따라 개행이 누락되면 두 변수가 한 줄로 합쳐져(예: `INTERNAL_API_TOKEN=...KISTA_URL=...`) 뒤 변수가 통째로 앞 변수 값에 흡수된다. 흡수된 변수가 기본값 없는 필수값(`KISTA_URL`, `GEMINI_API_KEY` 등)이면 기동이 실패하고, 기본값이 있는 변수(`HEARTBEAT_URL`, `FIDA_SCHEDULER_ENABLED` 등)는 에러 없이 기본값으로 폴백해 발견이 어렵다. `KISTA_URL`은 2026-12-17부터 기본값이 없다(전에는 공개 주소로 조용히 폴백)
 
 ```dotenv
 GEMINI_API_KEY=
