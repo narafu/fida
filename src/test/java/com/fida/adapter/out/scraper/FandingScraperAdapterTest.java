@@ -240,10 +240,10 @@ class FandingScraperAdapterTest {
     @Test
     @DisplayName("연말에 다음 해 첫 거래일 제목을 처리하면 다음 해 날짜로 해석한다")
     void resolveDateFromTitle_interprets_early_january_as_next_year() {
-        // 2026-12-31(목) 실행, 1/1 휴장이라 다음 거래일 글 제목은 "1/2" → 2026-01-02가 아닌 2027-01-02
-        var result = adapter.resolveDateFromTitle("Privacy 1/2 _ SOXL 매매기록", LocalDate.of(2026, 12, 31));
+        // 2026-12-31(목) 실행, 1/1(금) 휴장·1/2(토)라 다음 거래일 글 제목은 "1/4" → 2026-01-04가 아닌 2027-01-04
+        var result = adapter.resolveDateFromTitle("Privacy 1/4 _ SOXL 매매기록", LocalDate.of(2026, 12, 31));
 
-        assertThat(result).isEqualTo(LocalDate.of(2027, 1, 2));
+        assertThat(result).isEqualTo(LocalDate.of(2027, 1, 4));
     }
 
     @Test

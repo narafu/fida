@@ -103,7 +103,7 @@ public class FandingScraperAdapter implements ScraperPort {
     private static final Pattern TITLE_DATE_PATTERN = Pattern.compile("(\\d{1,2})/(\\d{1,2})");
 
     // 제목의 M/D에는 연도가 없다 — 작년·올해·내년 중 오늘과 가장 가까운 날로 해석
-    // 연말에 다음 해 첫 거래일 글("1/2")을 처리하거나 연초에 지난 연말 글("12/31")을 처리해도 연도가 맞는다
+    // 연말에 다음 해 첫 거래일 글("1/4")을 처리하거나 연초에 지난 연말 글("12/31")을 처리해도 연도가 맞는다
     LocalDate resolveDateFromTitle(String title, LocalDate today) {
         if (title == null) return null;
         var m = TITLE_DATE_PATTERN.matcher(title);
