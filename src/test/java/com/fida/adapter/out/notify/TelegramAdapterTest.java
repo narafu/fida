@@ -243,6 +243,19 @@ class TelegramAdapterTest {
     }
 
     @Test
+    @DisplayName("시트 기록 경고 메시지를 전송한다")
+    void notifySheetWarning_sends_warning_message() {
+        mockServer.expect(requestTo(API_URL))
+                .andExpect(method(HttpMethod.POST))
+                .andExpect(content().string(containsString("시트 기록 경고")))
+                .andRespond(withSuccess("{\"ok\":true}", MediaType.APPLICATION_JSON));
+
+        adapter.notifySheetWarning("매수 4줄 중 3줄만 기록됨");
+
+        mockServer.verify();
+    }
+
+    @Test
     @DisplayName("전송 실패 시 예외 메시지에서 봇 토큰을 가리고 원인 체인을 남기지 않는다")
     void sendFailure_masks_bot_token() {
         mockServer.expect(requestTo(API_URL))
@@ -264,6 +277,7 @@ class TelegramAdapterTest {
         assertThatCode(() -> {
             adapter.notifyApplicationFailure("stage", new RuntimeException("x"));
             adapter.notifyOcrWarning("경고");
+            adapter.notifySheetWarning("경고");
         }).doesNotThrowAnyException();
     }
 }

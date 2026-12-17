@@ -19,4 +19,7 @@ public interface NotifyPort {
 
     // OCR 파싱 결과 의심 시 경고 알림 (전송은 차단하지 않음)
     void notifyOcrWarning(String warning);
+
+    // 시트 기록 경고 — 기록은 성공했지만 칸이 모자라 일부 행이 빠진 경우 등 (실패 아님)
+    void notifySheetWarning(String warning);
 }

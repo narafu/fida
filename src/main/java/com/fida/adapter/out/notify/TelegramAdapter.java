@@ -67,6 +67,11 @@ public class TelegramAdapter implements NotifyPort {
         sendQuietly("⚠️ OCR 검증 경고\n" + warning);
     }
 
+    @Override
+    public void notifySheetWarning(String warning) {
+        sendQuietly("⚠️ 시트 기록 경고\n" + warning);
+    }
+
     // 부가 알림은 best-effort — 실패는 (마스킹된) 경고 로그만 남기고 삼킴
     private void sendQuietly(String message) {
         try {

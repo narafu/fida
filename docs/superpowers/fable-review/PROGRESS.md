@@ -55,4 +55,4 @@
   - Dockerfile `exec java` + `-XX:+ExitOnOutOfMemoryError`
   - 운영 `KISTA_URL` 기본값 제거(변수가 없으면 기동 실패, 빈 값은 잡지 못함, local 프로필만 공개 주소 기본값)
   - 배포 워크플로: 문서만 바뀐 push 제외, concurrency, `packages: write`는 build job만, 외부 액션 SHA 고정
-  - 시트 3줄 초과 시 경고 로그, 전송용 `Order`를 kista 어댑터(`KistaOrder`)로 이동, 낡은 주석·로컬 절대 경로 정리
+  - 시트 3줄 초과 시 기록 성공 뒤 경고 로그·텔레그램 경고(`NotifyPort.notifySheetWarning`, best-effort), 전송용 `Order`를 kista 어댑터(`KistaOrder`)로 이동, 낡은 주석·로컬 절대 경로 정리

@@ -3,6 +3,7 @@ package com.fida.adapter.out.sheets;
 import com.fida.domain.exception.SheetException;
 import com.fida.domain.model.OrderItem;
 import com.fida.domain.model.TradingRecord;
+import com.fida.domain.port.out.NotifyPort;
 import com.fida.domain.port.out.SheetPort;
 import com.google.api.client.googleapis.json.GoogleJsonResponseException;
 import com.google.api.services.sheets.v4.Sheets;
@@ -18,7 +19,6 @@ import java.io.IOException;
 import java.math.BigDecimal;
 import java.util.ArrayList;
 import java.util.List;
-import java.util.Optional;
 
 @Slf4j
 @Component
@@ -32,6 +32,7 @@ public class GoogleSheetsAdapter implements SheetPort {
     long retryDelayMs = 2_000L;
 
     private final Sheets sheetsService;
+    private final NotifyPort notify;
     @Value("${google.sheets.spreadsheet-id}")
     private String spreadsheetId;
     @Value("${google.sheets.sheet-name}")
@@ -51,6 +52,7 @@ public class GoogleSheetsAdapter implements SheetPort {
                 sheetsService.spreadsheets().values()
                         .batchUpdate(spreadsheetId, body)
                         .execute();
+                warnIfTruncated(record);
                 return;
             } catch (IOException e) {
                 if (!isRetryable(e)) {
@@ -86,8 +88,6 @@ public class GoogleSheetsAdapter implements SheetPort {
     }
 
     List<ValueRange> buildRangeData(TradingRecord record) {
-        warnIfTruncated("매수", record.order().buyOrders(), record);
-        warnIfTruncated("매도", record.order().sellOrders(), record);
         List<OrderItem> buy = padTo3(record.order().buyOrders());
         List<OrderItem> sell = padTo3(record.order().sellOrders());
 
@@ -115,18 +115,20 @@ public class GoogleSheetsAdapter implements SheetPort {
                 .setValues(List.of(List.of(value)));
     }
 
-    // 시트 칸은 매수·매도 각 3줄뿐 — 4번째 줄부터는 시트에 빠진다(텔레그램·KISTA에는 전부 간다). 조용히 잘리지 않게 경고만 남긴다
-    private void warnIfTruncated(String side, List<OrderItem> items, TradingRecord record) {
-        truncationWarning(side, items.size())
-                .ifPresent(msg -> log.warn("{} date={}", msg, record.date()));
+    // 시트 칸은 매수·매도 각 3줄뿐 — 4번째 줄부터는 시트에 빠진다(텔레그램·KISTA에는 전부 간다). 조용히 잘리지 않게 기록 성공 뒤 경고한다
+    private void warnIfTruncated(TradingRecord record) {
+        warnIfTruncated("매수", record.order().buyOrders().size(), record);
+        warnIfTruncated("매도", record.order().sellOrders().size(), record);
     }
 
-    static Optional<String> truncationWarning(String side, int rows) {
+    private void warnIfTruncated(String side, int rows, TradingRecord record) {
         if (rows <= SHEET_ROWS_PER_SIDE) {
-            return Optional.empty();
+            return;
         }
-        return Optional.of("시트에는 " + side + " " + rows + "줄 중 " + SHEET_ROWS_PER_SIDE
-                + "줄만 기록됨 (나머지는 텔레그램·KISTA에만 반영)");
+        String warning = "📅 " + record.date() + "\n시트에는 " + side + " " + rows + "줄 중 " + SHEET_ROWS_PER_SIDE
+                + "줄만 기록됨 (나머지는 텔레그램·KISTA에만 반영)";
+        log.warn("{}", warning.replace('\n', ' '));
+        notify.notifySheetWarning(warning);
     }
 
     private List<OrderItem> padTo3(List<OrderItem> items) {
