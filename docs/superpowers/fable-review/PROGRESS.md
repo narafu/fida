@@ -1,6 +1,6 @@
 # fida Fable 검토 진행 상황
 
-기준: `/Users/phs/workspace/kista/kista-api/docs/superpowers/fable-review/CHARTER.md`
+기준: kista-api 레포의 `docs/superpowers/fable-review/CHARTER.md`
 세션 이름: `fable-fida` (2026-11-12). 규모가 작아 1회 검토로 끝냈다.
 
 ## 완료
@@ -46,3 +46,13 @@
 
 - 2026-11-26 `fix(ocr)` 9586916: Gemini가 매도가 블록 3행을 buy로 넣어 매수 3건으로 기록된 사고 대응. 위치 기반 `buy`/`sell`/`sell_rows`를 없애고 블록 헤더("매수가"/"매도가")와 물리 행을 받는 `order_tables`로 일원화했다. 매수·매도 표가 각 1개가 아니면 재요청하고 3회 실패 시 `OcrException`. 회귀 자료(`03` 태스크 4) 전에 프롬프트를 바꾼 사고 대응이라 `03` 태스크 5의 매수·매도 출처 단일화 일부가 먼저 들어갔다. 남은 직접 필드(`current_cycle_start`, `current_cycle_realized_pnl`, `holding_qty`, `cumulative_qty` 등)와 `responseSchema`는 그대로다. ocr-archive의 11-26 이전 원시 응답은 옛 프롬프트 기준이다
 - 2026-11-26 `chore(deploy)` 91fca6e: 배포 금지 창을 화~토 06:55~07:40 KST로 축소(`deploy/hooks/pre-apply.sh`, `deploy/server/README.md`). `guides/04` 태스크 7 표의 06:50~07:45는 당시 값이다
+- 2026-12-14~16 (사용자 작업, main 85110fb): Spring Boot 3.4.4 → 3.5.16 → 4.2.0(springdoc 3.3.0, Jackson 3), RestTemplate을 RestClient로 일원화. KISTA 전송 실패를 실행 실패로 전파해 07:20 재시도가 돌게 하고, 가격·수량을 못 읽은 행은 전송 전 차단, 409는 경고로 처리. OCR 결과 검증을 OCR 직후로 옮겨 시트·매매 알림·KISTA를 모두 막고, 실패 알림을 호출 최상위(스케줄러·HTTP 예외 핸들러) 한 곳으로 모음. 스크래퍼는 본문 이미지를 요소 스크린샷 대신 페이지가 받은 원본으로 확보(PNG 변환)하고 Node 26·puppeteer 26.2.0·Chrome for Testing 160으로 고정. kista-infra 배포 요청을 workflow_dispatch로 전환
+- 2026-12-17 점검 문서(fida 코드 점검, main 85110fb 기준) 반영, 브랜치 `duet/chore/review-fixes-1217`(main 미병합):
+  - 실행일(KST)보다 이른 게시글은 `StalePostException`으로 실패 → 07:20 재시도. 07:00에 새 글이 없으면 어제 글을 다시 처리하고 성공으로 끝나던 문제. 기준은 `findings/05`(제목 날짜 ≥ 게시일, 토요일 실행은 다음 월요일 글). 제목 M/D의 연도는 실행일에 가장 가까운 해로 정함(12-31 실행에 "1/2"가 그해 1월로 잡히던 문제)
+  - 스크래퍼가 날짜를 못 찾으면 UTC 오늘 대신 null을 보내고 Java가 KST 오늘을 씀
+  - dependabot(gradle·npm·docker·actions 주 1회) + 의존성 검사 워크플로(dependency review, npm audit)
+  - 스프링 컨텍스트 기동 테스트(`FidaApplicationContextTest`, 스케줄러 끔)
+  - Dockerfile `exec java` + `-XX:+ExitOnOutOfMemoryError`
+  - 운영 `KISTA_URL` 기본값 제거(비면 기동 실패, local 프로필만 공개 주소 기본값)
+  - 배포 워크플로: 문서만 바뀐 push 제외, concurrency, `packages: write`는 build job만, 외부 액션 SHA 고정
+  - 시트 3줄 초과 시 경고 로그, 전송용 `Order`를 kista 어댑터(`KistaOrder`)로 이동, 낡은 주석·로컬 절대 경로 정리

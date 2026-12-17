@@ -51,7 +51,7 @@ FIDA_SCHEDULER_ENABLED=true      # 기본값이라 생략 가능이지만 명시
 
 healthchecks.io 체크: slug `fida-scheduler`, schedule `0 7 * * 2-6`(tz `Asia/Seoul`), grace 1시간. 성공한 스케줄 실행 직후에만 핑한다.
 
-`secrets/service-account.json`은 서버가 직접 관리한다(배포가 만들지 않음) — 로컬 원본은 `/Users/phs/secret/google-sheet-secret.json`.
+`secrets/service-account.json`은 서버가 직접 관리한다(배포가 만들지 않음) — 로컬 원본은 개인 환경에 두고 경로는 저장소에 적지 않는다.
 
 `fida` 컨테이너는 non-root(`appuser`, Alpine `adduser -S`가 부여하는 UID/GID — 통상 100:101이나 고정 보장은 없음)로 실행되므로, 파일을 배치한 뒤 컨테이너 내부 UID/GID로 소유권을 맞춰야 한다(기본 `600`에 소유자가 다르면 `Permission denied`로 부팅 실패):
 ```bash
