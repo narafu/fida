@@ -50,6 +50,10 @@ class TradingRecordServiceTest {
         return Clock.fixed(ZonedDateTime.of(year, month, day, 7, 0, 0, 0, zone).toInstant(), zone);
     }
 
+    private TradingRecordService service(Clock clock) {
+        return new TradingRecordService(scraperPort, ocrPort, sheetPort, notifyPort, kistaPort, clock);
+    }
+
     private final ScrapedPost samplePost = new ScrapedPost(
             "매매표", LocalDate.of(2024, 1, 15), "https://fanding.kr/1", List.of(new byte[]{1}));
     private final ParsedOrder sampleOrder = new ParsedOrder(
@@ -65,7 +69,7 @@ class TradingRecordServiceTest {
         when(scraperPort.scrape()).thenReturn(samplePost);
         when(ocrPort.analyze(samplePost.images())).thenReturn(sampleOrder);
         when(kistaPort.sendOrders(any())).thenReturn(new KistaSendResult.Saved(sampleKistaId));
-        var service = new TradingRecordService(scraperPort, ocrPort, sheetPort, notifyPort, kistaPort, RUN_DAY);
+        var service = service(RUN_DAY);
 
         service.process();
 
@@ -82,7 +86,7 @@ class TradingRecordServiceTest {
         when(scraperPort.scrape()).thenReturn(samplePost);
         when(ocrPort.analyze(any())).thenReturn(sampleOrder);
         when(kistaPort.sendOrders(any())).thenReturn(new KistaSendResult.Saved(sampleKistaId));
-        var service = new TradingRecordService(scraperPort, ocrPort, sheetPort, notifyPort, kistaPort, RUN_DAY);
+        var service = service(RUN_DAY);
 
         service.process();
 
@@ -98,7 +102,7 @@ class TradingRecordServiceTest {
         when(scraperPort.scrape()).thenReturn(samplePost);
         when(ocrPort.analyze(any())).thenReturn(sampleOrder);
         when(kistaPort.sendOrders(any())).thenReturn(new KistaSendResult.Saved(sampleKistaId));
-        var service = new TradingRecordService(scraperPort, ocrPort, sheetPort, notifyPort, kistaPort, RUN_DAY);
+        var service = service(RUN_DAY);
 
         service.process();
 
@@ -112,7 +116,7 @@ class TradingRecordServiceTest {
         when(ocrPort.analyze(any())).thenReturn(sampleOrder);
         var cause = new RuntimeException("KISTA 연결 오류");
         doThrow(cause).when(kistaPort).sendOrders(any());
-        var service = new TradingRecordService(scraperPort, ocrPort, sheetPort, notifyPort, kistaPort, RUN_DAY);
+        var service = service(RUN_DAY);
 
         assertThatThrownBy(service::process)
                 .isInstanceOf(KistaException.class)
@@ -131,7 +135,7 @@ class TradingRecordServiceTest {
         when(scraperPort.scrape()).thenReturn(samplePost);
         when(ocrPort.analyze(any())).thenReturn(sampleOrder);
         when(kistaPort.sendOrders(any())).thenReturn(new KistaSendResult.Saved(sampleKistaId));
-        var service = new TradingRecordService(scraperPort, ocrPort, sheetPort, notifyPort, kistaPort, RUN_DAY);
+        var service = service(RUN_DAY);
 
         service.process();
 
@@ -144,7 +148,7 @@ class TradingRecordServiceTest {
         when(scraperPort.scrape()).thenReturn(samplePost);
         when(ocrPort.analyze(any())).thenReturn(sampleOrder);
         when(kistaPort.sendOrders(any())).thenReturn(new KistaSendResult.AlreadyStored());
-        var service = new TradingRecordService(scraperPort, ocrPort, sheetPort, notifyPort, kistaPort, RUN_DAY);
+        var service = service(RUN_DAY);
 
         service.process();
 
@@ -159,7 +163,7 @@ class TradingRecordServiceTest {
         when(ocrPort.analyze(any())).thenReturn(sampleOrder);
         var cause = new RuntimeException("KISTA 연결 오류");
         doThrow(cause).when(kistaPort).sendOrders(any());
-        var service = new TradingRecordService(scraperPort, ocrPort, sheetPort, notifyPort, kistaPort, RUN_DAY);
+        var service = service(RUN_DAY);
 
         assertThatThrownBy(service::process).isInstanceOf(KistaException.class);
 
@@ -174,7 +178,7 @@ class TradingRecordServiceTest {
         when(scraperPort.scrape()).thenReturn(samplePost);
         when(ocrPort.analyze(any())).thenReturn(sampleOrder);
         doThrow(new RuntimeException("KISTA 오류")).when(kistaPort).sendOrders(any());
-        var service = new TradingRecordService(scraperPort, ocrPort, sheetPort, notifyPort, kistaPort, RUN_DAY);
+        var service = service(RUN_DAY);
 
         assertThatThrownBy(service::process).isInstanceOf(KistaException.class);
 
@@ -191,7 +195,7 @@ class TradingRecordServiceTest {
         when(kistaPort.sendOrders(any())).thenReturn(new KistaSendResult.Saved(sampleKistaId));
         var sheetError = new RuntimeException("시트 실패");
         doThrow(sheetError).when(sheetPort).update(any());
-        var service = new TradingRecordService(scraperPort, ocrPort, sheetPort, notifyPort, kistaPort, RUN_DAY);
+        var service = service(RUN_DAY);
 
         assertThatThrownBy(service::process).isSameAs(sheetError);
 
@@ -207,7 +211,7 @@ class TradingRecordServiceTest {
         when(kistaPort.sendOrders(any())).thenReturn(new KistaSendResult.Saved(sampleKistaId));
         var notifyError = new RuntimeException("알림 실패");
         doThrow(notifyError).when(notifyPort).notify(any());
-        var service = new TradingRecordService(scraperPort, ocrPort, sheetPort, notifyPort, kistaPort, RUN_DAY);
+        var service = service(RUN_DAY);
 
         assertThatThrownBy(service::process).isSameAs(notifyError);
 
@@ -225,7 +229,7 @@ class TradingRecordServiceTest {
         var notifyError = new RuntimeException("알림 실패");
         doThrow(sheetError).when(sheetPort).update(any());
         doThrow(notifyError).when(notifyPort).notify(any());
-        var service = new TradingRecordService(scraperPort, ocrPort, sheetPort, notifyPort, kistaPort, RUN_DAY);
+        var service = service(RUN_DAY);
 
         assertThatThrownBy(service::process).isSameAs(sheetError);
 
@@ -241,7 +245,7 @@ class TradingRecordServiceTest {
         var sheetError = new RuntimeException("시트 실패");
         doThrow(sheetError).when(sheetPort).update(any());
         doThrow(new RuntimeException("KISTA 연결 오류")).when(kistaPort).sendOrders(any());
-        var service = new TradingRecordService(scraperPort, ocrPort, sheetPort, notifyPort, kistaPort, RUN_DAY);
+        var service = service(RUN_DAY);
 
         assertThatThrownBy(service::process).isSameAs(sheetError);
 
@@ -253,7 +257,7 @@ class TradingRecordServiceTest {
     void process_blocks_every_step_when_validation_fails() {
         when(scraperPort.scrape()).thenReturn(samplePost);
         when(ocrPort.analyze(any())).thenReturn(incompleteOrder);
-        var service = new TradingRecordService(scraperPort, ocrPort, sheetPort, notifyPort, kistaPort, RUN_DAY);
+        var service = service(RUN_DAY);
 
         assertThatThrownBy(service::process)
                 .isInstanceOf(OcrValidationException.class)
@@ -268,7 +272,7 @@ class TradingRecordServiceTest {
     void process_does_not_touch_sheet_when_cycle_start_missing() {
         when(scraperPort.scrape()).thenReturn(samplePost);
         when(ocrPort.analyze(any())).thenReturn(new ParsedOrder(List.of(), List.of(), null, null, null, 0));
-        var service = new TradingRecordService(scraperPort, ocrPort, sheetPort, notifyPort, kistaPort, RUN_DAY);
+        var service = service(RUN_DAY);
 
         assertThatThrownBy(service::process)
                 .isInstanceOf(OcrValidationException.class)
@@ -281,7 +285,7 @@ class TradingRecordServiceTest {
     @DisplayName("최신 글 날짜가 실행일보다 이르면 OCR 전에 StalePostException으로 실패한다")
     void process_rejects_post_older_than_run_date() {
         when(scraperPort.scrape()).thenReturn(samplePost);
-        var service = new TradingRecordService(scraperPort, ocrPort, sheetPort, notifyPort, kistaPort, clockAt(2024, 1, 16));
+        var service = service(clockAt(2024, 1, 16));
 
         assertThatThrownBy(service::process)
                 .isInstanceOf(StalePostException.class)
@@ -299,10 +303,22 @@ class TradingRecordServiceTest {
         when(scraperPort.scrape()).thenReturn(mondayPost);
         when(ocrPort.analyze(any())).thenReturn(sampleOrder);
         when(kistaPort.sendOrders(any())).thenReturn(new KistaSendResult.Saved(sampleKistaId));
-        var service = new TradingRecordService(scraperPort, ocrPort, sheetPort, notifyPort, kistaPort, clockAt(2024, 1, 20));
+        var service = service(clockAt(2024, 1, 20));
 
         service.process();
 
         verify(kistaPort).sendOrders(any(TradingRecord.class));
+    }
+
+    @Test
+    @DisplayName("실행일과 같은 날짜 글은 새 글로 처리한다")
+    void process_accepts_post_dated_on_run_date() {
+        when(scraperPort.scrape()).thenReturn(samplePost);
+        when(ocrPort.analyze(any())).thenReturn(sampleOrder);
+        when(kistaPort.sendOrders(any())).thenReturn(new KistaSendResult.Saved(sampleKistaId));
+
+        service(RUN_DAY).process();
+
+        verify(ocrPort).analyze(samplePost.images());
     }
 }

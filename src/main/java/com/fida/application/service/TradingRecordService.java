@@ -1,7 +1,6 @@
 package com.fida.application.service;
 
 import com.fida.domain.exception.KistaException;
-import com.fida.domain.exception.StalePostException;
 import com.fida.domain.model.KistaSendResult;
 import com.fida.domain.model.ScrapedPost;
 import com.fida.domain.model.TradingRecord;
@@ -45,20 +44,10 @@ public class TradingRecordService implements ProcessTradingRecordUseCase {
     public void process() {
         long startedAt = System.currentTimeMillis();
         var post = scraper.scrape();
-        requireNotStale(post);
+        post.requireNotOlderThan(LocalDate.now(clock)); // 지난 글이면 OCR 전에 실패 → 07:20 재시도
         processPost(post);
         // 서버 로그만으로 실행 결과를 확인할 수 있도록 전체 완료·소요 시간 기록
         log.info("파이프라인 완료 ({}ms)", System.currentTimeMillis() - startedAt);
-    }
-
-    // 새 글이 아직 없으면 스크래퍼는 직전 글을 돌려준다 — 그대로 처리하면 어제 값이 다시 반영되고 성공으로 끝나 재시도가 돌지 않는다
-    // 제목 날짜는 그 글이 다루는 거래일이라 실행일과 같거나 뒤다(토요일 실행은 다음 월요일 글). 실행일보다 이르면 지난 글로 보고 OCR 전에 실패시킨다
-    private void requireNotStale(ScrapedPost post) {
-        LocalDate runDate = LocalDate.now(clock);
-        if (post.postDate().isBefore(runDate)) {
-            throw new StalePostException("새 게시글 없음: 최신 글 날짜 " + post.postDate()
-                    + "가 실행일 " + runDate + "보다 이릅니다 (title=" + post.postTitle() + ", url=" + post.postUrl() + ")");
-        }
     }
 
     // OCR → Sheet → Telegram → Kista 공통 파이프라인
