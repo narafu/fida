@@ -56,3 +56,4 @@
   - 운영 `KISTA_URL` 기본값 제거(변수가 없으면 기동 실패, 빈 값은 잡지 못함, local 프로필만 공개 주소 기본값)
   - 배포 워크플로: 문서만 바뀐 push 제외, concurrency, `packages: write`는 build job만, 외부 액션 SHA 고정
   - 시트 3줄 초과 시 기록 성공 뒤 경고 로그·텔레그램 경고(`NotifyPort.notifySheetWarning`, best-effort), 전송용 `Order`를 kista 어댑터(`KistaOrder`)로 이동, 낡은 주석·로컬 절대 경로 정리
+  - 2026-12-18 리뷰 반영(로컬 세션 리뷰): main(Java 25) 병합, 지난 글 판정을 `ScrapedPost.requireNotOlderThan`으로 이동, `OcrArchive`가 `ClockConfig` Clock 사용, `KistaOrder`의 미사용 LOC·MOC 제거, dependabot이 JDK·Node 메이저 이미지는 올리지 않음, 액션 최신 메이저(SHA 고정)
