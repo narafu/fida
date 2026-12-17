@@ -1,7 +1,6 @@
 package com.fida.adapter.out.kista;
 
 import com.fida.domain.model.KistaSendResult;
-import com.fida.domain.model.Order;
 import com.fida.domain.model.OrderItem;
 import com.fida.domain.model.ParsedOrder;
 import com.fida.domain.model.ScrapedPost;
@@ -126,10 +125,10 @@ class KistaAdapterTest {
         var req = capturedRequest();
 
         assertThat(req.orders()).hasSize(2);
-        assertThat(req.orders().get(0).direction()).isEqualTo(Order.OrderDirection.BUY);
+        assertThat(req.orders().get(0).direction()).isEqualTo(KistaOrder.OrderDirection.BUY);
         assertThat(req.orders().get(0).price()).isEqualByComparingTo("10.50");
         assertThat(req.orders().get(0).quantity()).isEqualTo(3);
-        assertThat(req.orders().get(1).direction()).isEqualTo(Order.OrderDirection.SELL);
+        assertThat(req.orders().get(1).direction()).isEqualTo(KistaOrder.OrderDirection.SELL);
         assertThat(req.orders().get(1).price()).isEqualByComparingTo("20.00");
         assertThat(req.orders().get(1).quantity()).isEqualTo(5);
     }
@@ -146,9 +145,9 @@ class KistaAdapterTest {
         var req = capturedRequest();
 
         assertThat(req.orders()).hasSize(3);
-        assertThat(req.orders().get(0).direction()).isEqualTo(Order.OrderDirection.BUY);
-        assertThat(req.orders().get(1).direction()).isEqualTo(Order.OrderDirection.BUY);
-        assertThat(req.orders().get(2).direction()).isEqualTo(Order.OrderDirection.SELL);
+        assertThat(req.orders().get(0).direction()).isEqualTo(KistaOrder.OrderDirection.BUY);
+        assertThat(req.orders().get(1).direction()).isEqualTo(KistaOrder.OrderDirection.BUY);
+        assertThat(req.orders().get(2).direction()).isEqualTo(KistaOrder.OrderDirection.SELL);
     }
 
     @Test
