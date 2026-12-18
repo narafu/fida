@@ -3,6 +3,8 @@
 기준: kista-api 레포의 `docs/superpowers/fable-review/CHARTER.md`
 세션 이름: `fable-fida` (2026-11-12). 규모가 작아 1회 검토로 끝냈다.
 
+운영 호스트: **kista-server**(`/opt/fida`, 컨테이너 `fida`·`fida-playwright-server`). 아래 기록의 `fida-server`(168.110.113.178)는 2026-11-17 이전 전의 구 서버이고, 2026-12-18 조회에서 `/opt/fida`·실행 중인 컨테이너가 모두 없다.
+
 ## 완료
 
 - [x] 측정: `findings/01`~`04` (파이프라인, KISTA 계약, 문서·배포, 서버 실측)
@@ -17,7 +19,7 @@
 ## 결정 대기
 
 - ~~모델 고정 해제 (`03` 태스크 5 전제)~~ — 2026-12-13 해제. 재생 비교 결과에 따라 `gemini-3.8-flash`로 교체(브랜치 `feat/ocr-gemini-3.8-flash`)
-- ~~Gemini 유료 키 전환~~ — 사용자 전환·선불 충전 (2026-12-13). `03` 태스크 6 quota 추적 제거 반영(chore/remove-gemini-quota). 서버의 `GEMINI_QUOTA_USAGE_PATH`(kista-infra `secrets/fida.env`)와 `.fida-state/gemini-quota-usage.json`은 배포 뒤 지워도 된다
+- ~~Gemini 유료 키 전환~~ — 사용자 전환·선불 충전 (2026-12-13). `03` 태스크 6 quota 추적 제거 반영(chore/remove-gemini-quota). 서버의 `GEMINI_QUOTA_USAGE_PATH`(kista-infra `secrets/fida.env`)와 `.fida-state/gemini-quota-usage.json`은 배포 뒤 지워도 된다. **완료 확인(2026-12-18)**: infra `secrets/fida.env`·서버 `/opt/fida/.env` 어디에도 `GEMINI_QUOTA_USAGE_PATH`가 없고 `.fida-state/gemini-quota-usage.json`도 없다(infra 세션 읽기 전용 조회)
 
 `04` 삭제 후보는 2026-11-12에 승인됐다. 조건부 항목인 `AGENTS.md`는 유지한다.
 

@@ -84,7 +84,7 @@ Caddy는 `/actuator/health`만 외부에 공개하고 나머지 경로는 404를
 # 전체 파이프라인
 docker exec fida wget -qO- --post-data= http://localhost:7070/api/fida/orders
 # swagger 등 브라우저 접근이 필요하면 SSH 터널 (fida는 호스트 포트를 열지 않으므로 shared_net 컨테이너 IP 경유)
-ssh -L 7070:$(ssh <server> "docker inspect -f '{{(index .NetworkSettings.Networks \"shared_net\").IPAddress}}' fida"):7070 <server>
+ssh -L 7070:$(ssh kista-server "docker inspect -f '{{(index .NetworkSettings.Networks \"shared_net\").IPAddress}}' fida"):7070 kista-server
 ```
 
 ## 롤백
