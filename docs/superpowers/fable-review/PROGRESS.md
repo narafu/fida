@@ -3,7 +3,7 @@
 기준: kista-api 레포의 `docs/superpowers/fable-review/CHARTER.md`
 세션 이름: `fable-fida` (2026-11-12). 규모가 작아 1회 검토로 끝냈다.
 
-운영 호스트: **kista-server**(`/opt/fida`, 컨테이너 `fida`·`fida-playwright-server`). 아래 기록의 `fida-server`(168.110.113.178)는 2026-11-17 이전 전의 구 서버이고, 2026-12-18 조회에서 `/opt/fida`·실행 중인 컨테이너가 모두 없다.
+운영 호스트: **kista-server**(`/opt/fida`, 컨테이너 `fida`·`fida-playwright-server`). `fida-server`(168.110.113.178)는 대기 호스트다(kista-infra README "대기 호스트 승격"). 2026-11-17 이전 전에는 fida 운영 서버였고, 아래 기록의 `fida-server`는 그때를 가리킨다.
 
 ## 완료
 
