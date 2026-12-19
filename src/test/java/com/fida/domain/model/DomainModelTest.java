@@ -30,22 +30,22 @@ class DomainModelTest {
     @Test
     @DisplayName("OrderItem은 price와 qty가 null일 수 있다")
     void orderItem_allows_null_price_and_qty() {
-        var withValues = new OrderItem(new BigDecimal("75000"), "100");
-        var withNulls = new OrderItem(null, null);
-        var withAll = new OrderItem(new BigDecimal("80000"), "ALL");
+        var withValues = OrderItem.of(new BigDecimal("75000"), "100");
+        var withNulls = OrderItem.of(null, null);
+        var withAll = OrderItem.of(new BigDecimal("80000"), "ALL");
 
         assertThat(withValues.price()).isEqualByComparingTo(new BigDecimal("75000"));
-        assertThat(withValues.qty()).isEqualTo("100");
+        assertThat(withValues.quantity()).isEqualTo(new OrderQuantity.Shares(100));
         assertThat(withNulls.price()).isNull();
-        assertThat(withNulls.qty()).isNull();
-        assertThat(withAll.qty()).isEqualTo("ALL");
+        assertThat(withNulls.quantity()).isEqualTo(new OrderQuantity.Invalid(null));
+        assertThat(withAll.quantity()).isEqualTo(new OrderQuantity.All());
     }
 
     @Test
     @DisplayName("ParsedOrder는 매수/매도 목록과 현사이클 시작 정보를 담는다")
     void parsedOrder_holds_buy_sell_and_balance() {
-        var buy = new OrderItem(new BigDecimal("75000"), "100");
-        var sell = new OrderItem(new BigDecimal("80000"), "ALL");
+        var buy = OrderItem.of(new BigDecimal("75000"), "100");
+        var sell = OrderItem.of(new BigDecimal("80000"), "ALL");
         var order = new ParsedOrder(
                 List.of(buy), List.of(sell),
                 new BigDecimal("1000000"), null, new BigDecimal("72000"), 200
@@ -82,47 +82,70 @@ class DomainModelTest {
     }
 
     @Test
-    @DisplayName("OrderItem.quantity는 ALL이면 null, 빈값·파싱불가면 0, 숫자면 정수")
-    void orderItem_quantity_rules() {
-        assertThat(new OrderItem(null, "ALL").isAll()).isTrue();
-        assertThat(new OrderItem(null, "ALL").quantity()).isNull();
-        assertThat(new OrderItem(null, " 12 ").quantity()).isEqualTo(12);
-        assertThat(new OrderItem(null, null).quantity()).isZero();
-        assertThat(new OrderItem(null, " ").quantity()).isZero();
-        assertThat(new OrderItem(null, "abc").quantity()).isZero();
-        assertThat(new OrderItem(null, "10").isAll()).isFalse();
+    @DisplayName("OrderQuantity.parse는 ALL이면 전량, 양의 정수면 주식 수, 그 외는 쓸 수 없는 값(빈 값은 원문 null)")
+    void orderQuantity_parse_rules() {
+        assertThat(OrderQuantity.parse("ALL")).isEqualTo(new OrderQuantity.All());
+        assertThat(OrderQuantity.parse(" 12 ")).isEqualTo(new OrderQuantity.Shares(12));
+        assertThat(OrderQuantity.parse(null)).isEqualTo(new OrderQuantity.Invalid(null));
+        assertThat(OrderQuantity.parse(" ")).isEqualTo(new OrderQuantity.Invalid(null));
+        assertThat(OrderQuantity.parse("abc")).isEqualTo(new OrderQuantity.Invalid("abc"));
+        assertThat(OrderQuantity.parse("0")).isEqualTo(new OrderQuantity.Invalid("0"));
+        assertThat(OrderQuantity.parse("-3")).isEqualTo(new OrderQuantity.Invalid("-3"));
+        assertThat(OrderItem.of(null, "ALL").isAll()).isTrue();
+        assertThat(OrderItem.of(null, "10").isAll()).isFalse();
+    }
+
+    @Test
+    @DisplayName("OrderQuantity는 전량·주식 수만 전송 가능하고, 표기는 원문을 유지한다")
+    void orderQuantity_submittable_and_text() {
+        assertThat(new OrderQuantity.All().isSubmittable()).isTrue();
+        assertThat(new OrderQuantity.Shares(3).isSubmittable()).isTrue();
+        assertThat(new OrderQuantity.Invalid(null).isSubmittable()).isFalse();
+        assertThat(new OrderQuantity.Invalid("abc").isSubmittable()).isFalse();
+
+        assertThat(new OrderQuantity.All().text()).isEqualTo("ALL");
+        assertThat(new OrderQuantity.Shares(3).text()).isEqualTo("3");
+        assertThat(new OrderQuantity.Invalid(null).text()).isNull();
+        assertThat(new OrderQuantity.Invalid("abc").text()).isEqualTo("abc");
+        assertThat(OrderItem.of(null, "5")).hasToString("OrderItem[price=null, qty=5]");
+    }
+
+    @Test
+    @DisplayName("Shares는 0 이하 주식 수를 받지 않는다")
+    void shares_rejects_non_positive_count() {
+        assertThatThrownBy(() -> new OrderQuantity.Shares(0)).isInstanceOf(IllegalArgumentException.class);
     }
 
     @Test
     @DisplayName("OrderItem.isSubmittable은 양수 가격과 양의 정수 수량(또는 ALL)일 때만 true")
     void orderItem_isSubmittable_rules() {
         var price = new BigDecimal("26.10");
-        assertThat(new OrderItem(price, "32").isSubmittable()).isTrue();
-        assertThat(new OrderItem(price, "ALL").isSubmittable()).isTrue();
-        assertThat(new OrderItem(price, null).isSubmittable()).isFalse();
-        assertThat(new OrderItem(price, "abc").isSubmittable()).isFalse();
-        assertThat(new OrderItem(price, "0").isSubmittable()).isFalse();
-        assertThat(new OrderItem(null, "32").isSubmittable()).isFalse();
-        assertThat(new OrderItem(BigDecimal.ZERO, "32").isSubmittable()).isFalse();
+        assertThat(OrderItem.of(price, "32").isSubmittable()).isTrue();
+        assertThat(OrderItem.of(price, "ALL").isSubmittable()).isTrue();
+        assertThat(OrderItem.of(price, null).isSubmittable()).isFalse();
+        assertThat(OrderItem.of(price, "abc").isSubmittable()).isFalse();
+        assertThat(OrderItem.of(price, "0").isSubmittable()).isFalse();
+        assertThat(OrderItem.of(null, "32").isSubmittable()).isFalse();
+        assertThat(OrderItem.of(BigDecimal.ZERO, "32").isSubmittable()).isFalse();
     }
 
     @Test
     @DisplayName("ParsedOrder.requireSubmittable은 가격·수량을 못 읽은 주문 행이 있으면 차단")
     void parsedOrder_requireSubmittable_blocks_incomplete_rows() {
-        var ok = new OrderItem(new BigDecimal("26.10"), "32");
-        var noQty = new OrderItem(new BigDecimal("26.30"), null);
-        var noPrice = new OrderItem(null, "ALL");
+        var ok = OrderItem.of(new BigDecimal("26.10"), "32");
+        var noQty = OrderItem.of(new BigDecimal("26.30"), null);
+        var noPrice = OrderItem.of(null, "ALL");
         assertThatThrownBy(() -> new ParsedOrder(List.of(ok, noQty), List.of(), BigDecimal.TEN, null, null, 0).requireSubmittable())
                 .isInstanceOf(OcrValidationException.class).hasMessageContaining("가격·수량");
         assertThatThrownBy(() -> new ParsedOrder(List.of(ok), List.of(noPrice), BigDecimal.TEN, null, null, 5).requireSubmittable())
                 .isInstanceOf(OcrValidationException.class).hasMessageContaining("가격·수량");
-        new ParsedOrder(List.of(ok), List.of(new OrderItem(new BigDecimal("26.64"), "ALL")), BigDecimal.TEN, null, null, 5).requireSubmittable();
+        new ParsedOrder(List.of(ok), List.of(OrderItem.of(new BigDecimal("26.64"), "ALL")), BigDecimal.TEN, null, null, 5).requireSubmittable();
     }
 
     @Test
     @DisplayName("ParsedOrder.requireSubmittable은 currentCycleStart 누락·0 이하, holdings=0에 SELL이면 차단")
     void parsedOrder_requireSubmittable() {
-        var sell = List.of(new OrderItem(new BigDecimal("1"), "1"));
+        var sell = List.of(OrderItem.of(new BigDecimal("1"), "1"));
         assertThatThrownBy(() -> new ParsedOrder(List.of(), List.of(), null, null, null, 1).requireSubmittable())
                 .isInstanceOf(OcrValidationException.class).hasMessageContaining("currentCycleStart");
         assertThatThrownBy(() -> new ParsedOrder(List.of(), List.of(), BigDecimal.ZERO, null, null, 1).requireSubmittable())

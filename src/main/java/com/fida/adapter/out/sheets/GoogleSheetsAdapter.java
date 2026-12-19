@@ -96,12 +96,12 @@ public class GoogleSheetsAdapter implements SheetPort {
         for (int i = 0; i < 3; i++) {
             int row = i + 2;
             data.add(cell("C" + row, fmt(buy.get(i).price())));
-            data.add(cell("D" + row, fmtQty(buy.get(i).qty())));
+            data.add(cell("D" + row, fmtQty(buy.get(i))));
         }
         for (int i = 0; i < 3; i++) {
             int row = i + 5;
             data.add(cell("C" + row, fmt(sell.get(i).price())));
-            data.add(cell("D" + row, fmtQty(sell.get(i).qty())));
+            data.add(cell("D" + row, fmtQty(sell.get(i))));
         }
         data.add(cell("A8", fmt(record.order().currentCycleStart())));
         data.add(cell("C8", fmt(record.order().avgPrice())));
@@ -134,7 +134,7 @@ public class GoogleSheetsAdapter implements SheetPort {
     private List<OrderItem> padTo3(List<OrderItem> items) {
         List<OrderItem> padded = new ArrayList<>(items);
         while (padded.size() < SHEET_ROWS_PER_SIDE) {
-            padded.add(new OrderItem(null, null));
+            padded.add(OrderItem.empty());
         }
         return padded;
     }
@@ -143,7 +143,8 @@ public class GoogleSheetsAdapter implements SheetPort {
         return value != null ? value.toPlainString() : "";
     }
 
-    private String fmtQty(String qty) {
-        return qty != null ? qty : "";
+    private String fmtQty(OrderItem item) {
+        var text = item.quantity().text();
+        return text != null ? text : "";
     }
 }

@@ -69,7 +69,7 @@ final class OcrResultReconciler {
         // 빈 행을 객체 대신 null 원소로 응답하는 경우도 빈 행으로 취급
         return items.stream()
                 .filter(i -> i != null && (i.price() != null || i.qty() != null))
-                .map(i -> new OrderItem(i.price(), i.qty() != null ? String.valueOf(i.qty()) : null))
+                .map(i -> OrderItem.of(i.price(), i.qty() != null ? String.valueOf(i.qty()) : null))
                 .toList();
     }
 
@@ -128,6 +128,10 @@ final class OcrResultReconciler {
                 }
             }
             return cumulativeQty;
+        }
+        if (holdingQty == null && cumulativeQty == null) {
+            // 0으로 기록되면 시트·KISTA에선 실제 0과 구분되지 않는다 — 매도 주문이 있으면 검증에서 막히고, 없으면 경고로 알린다
+            warn(warnings, "보유 수량을 읽지 못함(holding_qty·cumulative_qty 모두 없음) — 0으로 기록, 시트·KISTA 보유 수량 확인 필요");
         }
         return isPositive(holdingQty) ? holdingQty : 0;
     }

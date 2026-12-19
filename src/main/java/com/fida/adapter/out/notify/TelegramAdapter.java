@@ -130,7 +130,8 @@ public class TelegramAdapter implements NotifyPort {
 
     private String fmtQty(OrderItem item) {
         if (item.isAll()) return "전부";
-        return item.qty() != null ? item.qty() : "-";
+        var text = item.quantity().text();
+        return text != null ? text : "-";
     }
 
     private String summarizeReason(Throwable cause) {

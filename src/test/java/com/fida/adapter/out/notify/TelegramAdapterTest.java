@@ -57,8 +57,8 @@ class TelegramAdapterTest {
     @DisplayName("매수·매도·현사이클시작·평단·보유개수가 포함된 메시지가 생성된다")
     void buildMessage_includes_all_fields() {
         ParsedOrder order = new ParsedOrder(
-                List.of(new OrderItem(new BigDecimal("75000"), "100")),
-                List.of(new OrderItem(new BigDecimal("80000"), "50")),
+                List.of(OrderItem.of(new BigDecimal("75000"), "100")),
+                List.of(OrderItem.of(new BigDecimal("80000"), "50")),
                 new BigDecimal("1000000"),
                 null,
                 new BigDecimal("72000"),
@@ -83,7 +83,7 @@ class TelegramAdapterTest {
     void buildMessage_qty_ALL_becomes_전부() {
         ParsedOrder order = new ParsedOrder(
                 List.of(),
-                List.of(new OrderItem(new BigDecimal("80000"), "ALL")),
+                List.of(OrderItem.of(new BigDecimal("80000"), "ALL")),
                 null, null, null, 0
         );
         String msg = adapter.buildMessage(recordWith(order));
@@ -115,7 +115,7 @@ class TelegramAdapterTest {
     @DisplayName("price가 null인 OrderItem은 메시지에서 제외된다")
     void buildMessage_null_price_items_filtered() {
         ParsedOrder order = new ParsedOrder(
-                List.of(new OrderItem(null, null), new OrderItem(new BigDecimal("75000"), "100")),
+                List.of(OrderItem.of(null, null), OrderItem.of(new BigDecimal("75000"), "100")),
                 List.of(),
                 null, null, null, 0
         );
@@ -147,7 +147,7 @@ class TelegramAdapterTest {
                 .andRespond(withSuccess("{\"ok\":true}", MediaType.APPLICATION_JSON));
 
         ParsedOrder order = new ParsedOrder(
-                List.of(new OrderItem(new BigDecimal("10.00"), "1")),
+                List.of(OrderItem.of(new BigDecimal("10.00"), "1")),
                 List.of(),
                 null, null, null, 0
         );

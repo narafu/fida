@@ -64,9 +64,9 @@ class GoogleSheetsAdapterTest {
     @DisplayName("매수 3건이 C2:D4에 행별로 매핑된다")
     void buy_orders_map_to_C2_D4() {
         List<OrderItem> buy = List.of(
-                new OrderItem(new BigDecimal("75000"), "100"),
-                new OrderItem(new BigDecimal("74000"), "50"),
-                new OrderItem(null, null)
+                OrderItem.of(new BigDecimal("75000"), "100"),
+                OrderItem.of(new BigDecimal("74000"), "50"),
+                OrderItem.of(null, null)
         );
         TradingRecord record = recordWith(new ParsedOrder(buy, List.of(), null, null, null, 150));
 
@@ -83,7 +83,7 @@ class GoogleSheetsAdapterTest {
     @Test
     @DisplayName("매도 수량 ALL은 그대로 유지된다")
     void sell_qty_ALL_preserved() {
-        List<OrderItem> sell = List.of(new OrderItem(new BigDecimal("80000"), "ALL"));
+        List<OrderItem> sell = List.of(OrderItem.of(new BigDecimal("80000"), "ALL"));
         TradingRecord record = recordWith(new ParsedOrder(List.of(), sell, null, null, null, 0));
 
         List<ValueRange> ranges = adapter.buildRangeData(record);
@@ -140,10 +140,10 @@ class GoogleSheetsAdapterTest {
     @DisplayName("매수가 3줄을 넘으면 앞 3줄만 시트에 쓴다")
     void more_than_three_buy_rows_writes_first_three() {
         List<OrderItem> buy = List.of(
-                new OrderItem(new BigDecimal("75000"), "1"),
-                new OrderItem(new BigDecimal("74000"), "1"),
-                new OrderItem(new BigDecimal("73000"), "1"),
-                new OrderItem(new BigDecimal("72000"), "1")
+                OrderItem.of(new BigDecimal("75000"), "1"),
+                OrderItem.of(new BigDecimal("74000"), "1"),
+                OrderItem.of(new BigDecimal("73000"), "1"),
+                OrderItem.of(new BigDecimal("72000"), "1")
         );
         TradingRecord record = recordWith(new ParsedOrder(buy, List.of(), null, null, null, 4));
 
@@ -163,7 +163,7 @@ class GoogleSheetsAdapterTest {
 
     private List<OrderItem> buyRows(int count) {
         return java.util.stream.IntStream.range(0, count)
-                .mapToObj(i -> new OrderItem(new BigDecimal(75000 - i * 1000), "1"))
+                .mapToObj(i -> OrderItem.of(new BigDecimal(75000 - i * 1000), "1"))
                 .toList();
     }
 
