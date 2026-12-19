@@ -1,5 +1,6 @@
 package com.fida.adapter.out.notify;
 
+import com.fida.domain.exception.ScraperException;
 import com.fida.domain.exception.NotifyException;
 import com.fida.domain.model.OrderItem;
 import com.fida.domain.model.ParsedOrder;
@@ -24,6 +25,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatCode;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.hamcrest.Matchers.containsString;
+import static org.hamcrest.Matchers.not;
 import static org.springframework.test.web.client.match.MockRestRequestMatchers.content;
 import static org.springframework.test.web.client.match.MockRestRequestMatchers.method;
 import static org.springframework.test.web.client.match.MockRestRequestMatchers.requestTo;
@@ -215,16 +217,31 @@ class TelegramAdapterTest {
     }
 
     @Test
-    @DisplayName("notifyApplicationFailure는 긴 playwright 오류를 핵심 사유로 축약한다")
-    void notifyApplicationFailure_summarizes_long_playwright_error() {
+    @DisplayName("notifyApplicationFailure는 긴 메시지를 180자로 잘라도 맨 앞의 요약은 남긴다")
+    void notifyApplicationFailure_keeps_summary_when_long_message_is_truncated() {
+        var detail = "playwright-server 호출 실패: 500 INTERNAL_SERVER_ERROR body=" + "x".repeat(300);
         mockServer.expect(requestTo(API_URL))
                 .andExpect(method(HttpMethod.POST))
                 .andExpect(content().string(containsString("FIDA 실행 실패")))
-                .andExpect(content().string(containsString("브라우저 실행 실패")))
+                .andExpect(content().string(containsString("브라우저 실행 실패 (Chromium/Puppeteer): playwright-server")))
+                .andExpect(content().string(containsString("x...")))
+                .andExpect(content().string(not(containsString("x".repeat(200)))))
                 .andRespond(withSuccess("{\"ok\":true}", MediaType.APPLICATION_JSON));
 
         adapter.notifyApplicationFailure("FIDA one-shot",
-                new RuntimeException("playwright-server 호출 실패: 500 INTERNAL_SERVER_ERROR body={\"stdout\":\"{\\\"success\\\":false,\\\"error\\\":\\\"Failed to launch the browser process!\\\\n[57:84:ERROR:dbus]...\\\"}\"}"));
+                new ScraperException("브라우저 실행 실패 (Chromium/Puppeteer): " + detail));
+
+        mockServer.verify();
+    }
+
+    @Test
+    @DisplayName("예외 종류와 상관없이 메시지 원문을 사유로 보낸다")
+    void notifyApplicationFailure_uses_message_as_is() {
+        mockServer.expect(requestTo(API_URL))
+                .andExpect(content().string(containsString("KISTA 전송 실패: 429 Too Many Requests")))
+                .andRespond(withSuccess("{\"ok\":true}", MediaType.APPLICATION_JSON));
+
+        adapter.notifyApplicationFailure("FIDA scheduler", new RuntimeException("KISTA 전송 실패: 429 Too Many Requests"));
 
         mockServer.verify();
     }

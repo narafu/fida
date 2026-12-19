@@ -30,6 +30,9 @@ public class FandingScraperAdapter implements ScraperPort {
     // 게시글 본문 이미지 중 매매표 위치 (0-based, 3번째)
     private static final int TRADE_TABLE_IMAGE_INDEX = 2;
 
+    // 사이드카 HTTP 오류·연결 실패 중 문구로 원인을 가리지 못한 경우의 요약
+    private static final String SIDECAR_FAILED_SUMMARY = "Fanding 스크래퍼 실패";
+
     @Value("${fanding.scraper.url}")
     private String scraperUrl;
 
@@ -42,19 +45,34 @@ public class FandingScraperAdapter implements ScraperPort {
         try {
             response = scraperRestClient.get().uri(scraperUrl).retrieve().body(ScrapeResponse.class);
         } catch (HttpStatusCodeException e) {
-            throw new ScraperException("playwright-server 호출 실패: " + e.getStatusCode()
-                    + " body=" + e.getResponseBodyAsString(), e);
+            var body = e.getResponseBodyAsString();
+            throw new ScraperException(withSummary(body, SIDECAR_FAILED_SUMMARY,
+                    "playwright-server 호출 실패: " + e.getStatusCode() + " body=" + body), e);
         } catch (RestClientException e) {
-            throw new ScraperException("playwright-server 호출 실패: " + e.getMessage(), e);
+            throw new ScraperException(SIDECAR_FAILED_SUMMARY + ": playwright-server 호출 실패: " + e.getMessage(), e);
         }
         validate(response);
         return toScrapedPost(response);
     }
 
+    // 실패 알림이 짧은 사유를 보여 주도록 사이드카 오류 문구로 요약을 골라 메시지 맨 앞에 붙인다 — "{요약}: {상세}"
+    // 문구는 playwright-server(scrape-fanding.js·Puppeteer)가 정하므로 이 어댑터 한곳에서만 해석한다. 판별 순서: 브라우저 기동 → 로그인 → 이미지
+    static String withSummary(String sidecarError, String fallbackSummary, String detail) {
+        return summarize(sidecarError, fallbackSummary) + ": " + detail;
+    }
+
+    private static String summarize(String sidecarError, String fallbackSummary) {
+        if (sidecarError == null) return fallbackSummary;
+        if (sidecarError.contains("Failed to launch the browser process")) return "브라우저 실행 실패 (Chromium/Puppeteer)";
+        if (sidecarError.contains("로그인 실패")) return "Fanding 로그인 실패";
+        if (sidecarError.contains("이미지를 찾을 수 없습니다")) return "Fanding 게시글 이미지 없음";
+        return fallbackSummary;
+    }
+
     private void validate(ScrapeResponse response) {
         if (response == null || !response.success()) {
             String error = response != null ? response.error() : "null 응답";
-            throw new ScraperException("스크래핑 실패: " + error);
+            throw new ScraperException(withSummary(error, "스크래핑 실패", error));
         }
     }
 
