@@ -10,11 +10,6 @@ on:
       - 'docs/**'
       - '**/*.md'
   workflow_dispatch:
-    inputs:
-      force:
-        description: 'fida 스케줄 실행 시간대 가드(infra pre-apply hook)를 건너뛰고 강제 배포'
-        required: false
-        default: 'false'
 
 permissions:
   contents: read
@@ -129,13 +124,13 @@ jobs:
           repositories: kista-infra
           # reconcile.yml workflow_dispatch만 — Contents 쓰기(옛 repository_dispatch)는 infra main push(= 무승인 배포)까지 열어 쓰지 않는다
           permission-actions: write
-      # 두 이미지를 매 push 빌드하므로 config·role 모두 이 커밋. roles는 "role=sha" 공백 구분
+      # 두 이미지를 매 push 빌드하므로 config·role 모두 이 커밋. roles는 "role=sha" 공백 구분.
+      # force는 항상 false — infra가 App 토큰의 force를 거부한다(긴급 우회는 kista-infra Reconcile App 직접 실행)
       - name: dispatch
         env:
           GH_TOKEN: ${{ steps.infra-token.outputs.token }}
-          FORCE: ${{ github.event_name == 'workflow_dispatch' && github.event.inputs.force == 'true' }}
         run: |
           gh api repos/narafu/kista-infra/actions/workflows/reconcile.yml/dispatches -f ref=main \
             -f "inputs[app]=fida" -f "inputs[config]=$GITHUB_SHA" \
             -f "inputs[roles]=playwright-server=$GITHUB_SHA fida=$GITHUB_SHA" -f "inputs[sha]=$GITHUB_SHA" \
-            -f "inputs[force]=$FORCE"
+            -f "inputs[force]=false"
