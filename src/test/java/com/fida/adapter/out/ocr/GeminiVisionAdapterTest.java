@@ -82,7 +82,7 @@ class GeminiVisionAdapterTest {
     @DisplayName("capital_rows 프롬프트는 맨 위 요약줄의 분수형 현사이클시작을 제외하도록 안내한다")
     void prompt_excludes_summary_row_current_cycle_fraction_from_capital_rows() throws Exception {
         // 운영 사례(2026-08-14): 맨 위 요약줄 "현사이클시작 | 7/10"(분수, 금액 아님)이
-        // capital_rows에 잘못 섞여 들어가 "7/10"이 710으로 오파싱되고 A8에 잘못 기록됨
+        // capital_rows에 잘못 섞여 들어가 "7/10"이 710으로 오파싱되고 현사이클 시작 값으로 잘못 기록됨
         String prompt = GeminiClient.PROMPT;
 
         assertThat(prompt).contains("분수 형태").contains("capital_rows에 절대 포함하지 말 것");

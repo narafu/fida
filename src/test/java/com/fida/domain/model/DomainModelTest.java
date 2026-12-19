@@ -76,8 +76,6 @@ class DomainModelTest {
         var record = TradingRecord.of(post, parsedOrder);
 
         assertThat(record.date()).isEqualTo(LocalDate.of(2024, 1, 15));
-        assertThat(record.postTitle()).isEqualTo("매매표");
-        assertThat(record.postUrl()).isEqualTo("https://fanding.kr/1");
         assertThat(record.order()).isEqualTo(parsedOrder);
     }
 

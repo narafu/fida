@@ -83,7 +83,7 @@ class TradingRecordServiceTest {
     }
 
     @Test
-    @DisplayName("notify에 전달되는 TradingRecord는 ScrapedPost 정보를 담는다")
+    @DisplayName("notify에 전달되는 TradingRecord는 ScrapedPost의 거래일을 담는다")
     void process_passes_correct_tradingRecord_to_notify() {
         when(scraperPort.scrape()).thenReturn(samplePost);
         when(ocrPort.analyze(any())).thenReturn(sampleOrder);
@@ -94,7 +94,6 @@ class TradingRecordServiceTest {
 
         var captor = ArgumentCaptor.forClass(TradingRecord.class);
         verify(notifyPort).notify(captor.capture());
-        assertThat(captor.getValue().postTitle()).isEqualTo("매매표");
         assertThat(captor.getValue().date()).isEqualTo(LocalDate.of(2024, 1, 15));
     }
 

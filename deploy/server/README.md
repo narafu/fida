@@ -18,7 +18,6 @@
 /opt/fida/
 ├── .env                              ← kista-infra가 렌더링 (직접 편집 금지)
 ├── releases/<id>/, current           ← kista-infra가 bundle 업로드
-├── secrets/                          ← compose가 읽기 전용으로 마운트. Google Sheets 제거(2026-12-19) 뒤로 앱은 읽지 않는다
 └── .fida-state/                      ← 컨테이너 상태 볼륨 (ocr-archive/)
 ```
 
@@ -51,7 +50,7 @@ healthchecks.io 체크: slug `fida-scheduler`, schedule `0 7 * * 2-6`(tz `Asia/S
 
 `.fida-state/`(OCR 보관함 `ocr-archive/`)는 컨테이너 내부 UID/GID로 소유권을 맞춰야 한다 — `mkdir -p`로 생성 시 기본 소유자(root 또는 배포 계정)가 appuser와 달라 쓰기 실패 시 예외를 삼키고 조용히 무시되므로(2026-08 사례: 소유권 불일치로 당시 Gemini quota 상태 파일이 3주간 매번 리셋됨) 최초 배포 시 반드시 확인:
 ```bash
-sudo mkdir -p /opt/fida/secrets /opt/fida/.fida-state
+sudo mkdir -p /opt/fida/.fida-state
 sudo chown -R 100:101 /opt/fida/.fida-state
 ```
 
