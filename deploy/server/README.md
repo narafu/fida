@@ -70,11 +70,11 @@ sudo chown -R 100:101 /opt/fida/.fida-state
 
 1. `main` push → 테스트
 2. arm64 이미지 2개(`fida`, `fida-playwright-server`) 빌드 → GHCR push (SHA 태그)
-3. kista-infra `reconcile.yml`에 `workflow_dispatch`(ref main, inputs `app`·`config`·`roles`·`sha`·`force`) — `roles=playwright-server=<sha> fida=<sha>`. 토큰은 GitHub App `kista-infra-dispatch`의 Actions 쓰기 권한만 받는다(Contents 쓰기는 infra main push = 무승인 배포까지 열어 쓰지 않는다)
+3. kista-infra `reconcile.yml`에 `workflow_dispatch`(ref main, inputs `app`·`config`·`roles`·`sha`, `force=false` 고정) — `roles=playwright-server=<sha> fida=<sha>`. 토큰은 GitHub App `kista-infra-dispatch`의 Actions 쓰기 권한만 받는다(Contents 쓰기는 infra main push = 무승인 배포까지 열어 쓰지 않는다)
 4. infra reconcile.yml: pre-apply hook(배포 금지 창) → bundle 업로드 → `reconcile.sh fida <id>` (role별 stop-first 교체·헬스 게이트, 실패 시 이전 release로 자동 롤백) → Caddy 스니펫 설치·reload
 5. 결과는 이 레포 커밋의 status `deploy/production`
 
-긴급 배포는 Actions `Server Deploy` workflow_dispatch에서 `force=true`(pre-apply hook 생략).
+긴급 배포(pre-apply hook 생략)는 kista-infra Actions에서 `Reconcile App`을 직접 실행한다 — `app=fida`, `force=true`, `config`·`roles`(`playwright-server=<sha> fida=<sha>`)에 목표 SHA. 비우면 state를 유지해 "변경 없음"으로 끝난다. 이 레포 `Server Deploy`에는 force 입력이 없다(App 토큰의 force는 infra가 거부한다).
 
 ## 수동 트리거
 
