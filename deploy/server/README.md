@@ -18,8 +18,6 @@
 /opt/fida/
 ├── .env                              ← kista-infra가 렌더링 (직접 편집 금지)
 ├── releases/<id>/, current           ← kista-infra가 bundle 업로드
-├── secrets/
-│   └── service-account.json          ← 서버에 파일로 직접 둔다 (멀티라인이라 .env에 못 넣음)
 └── .fida-state/                      ← 컨테이너 상태 볼륨 (ocr-archive/)
 ```
 
@@ -35,9 +33,6 @@ GEMINI_API_KEY=
 FANDING_EMAIL=
 FANDING_PASSWORD=
 
-GOOGLE_SHEETS_SPREADSHEET_ID=
-GOOGLE_SERVICE_ACCOUNT_JSON_PATH=/secrets/service-account.json
-
 TELEGRAM_BOT_TOKEN=
 TELEGRAM_CHAT_ID=
 INTERNAL_API_TOKEN=
@@ -51,18 +46,11 @@ FIDA_SCHEDULER_ENABLED=true      # 기본값이라 생략 가능이지만 명시
 
 healthchecks.io 체크: slug `fida-scheduler`, schedule `0 7 * * 2-6`(tz `Asia/Seoul`), grace 1시간. 성공한 스케줄 실행 직후에만 핑한다.
 
-`secrets/service-account.json`은 서버가 직접 관리한다(배포가 만들지 않음) — 로컬 원본은 개인 환경에 두고 경로는 저장소에 적지 않는다.
+`fida` 컨테이너는 non-root(`appuser`, Alpine `adduser -S`가 부여하는 UID/GID — 통상 100:101이나 고정 보장은 없음)로 실행된다. `docker exec fida id`로 확인한다(예: uid=100(appuser) gid=101(appgroup)).
 
-`fida` 컨테이너는 non-root(`appuser`, Alpine `adduser -S`가 부여하는 UID/GID — 통상 100:101이나 고정 보장은 없음)로 실행되므로, 파일을 배치한 뒤 컨테이너 내부 UID/GID로 소유권을 맞춰야 한다(기본 `600`에 소유자가 다르면 `Permission denied`로 부팅 실패):
+`.fida-state/`(OCR 보관함 `ocr-archive/`)는 컨테이너 내부 UID/GID로 소유권을 맞춰야 한다 — `mkdir -p`로 생성 시 기본 소유자(root 또는 배포 계정)가 appuser와 달라 쓰기 실패 시 예외를 삼키고 조용히 무시되므로(2026-08 사례: 소유권 불일치로 당시 Gemini quota 상태 파일이 3주간 매번 리셋됨) 최초 배포 시 반드시 확인:
 ```bash
-docker exec fida id                                    # 예: uid=100(appuser) gid=101(appgroup)
-sudo chown 100:101 /opt/fida/secrets/service-account.json
-sudo chmod 600 /opt/fida/secrets/service-account.json
-```
-
-`.fida-state/`(OCR 보관함 `ocr-archive/`)도 동일한 이유로 소유권을 맞춰야 한다 — `mkdir -p`로 생성 시 기본 소유자(root 또는 배포 계정)가 appuser와 달라 쓰기 실패 시 예외를 삼키고 조용히 무시되므로(2026-08 사례: 소유권 불일치로 당시 Gemini quota 상태 파일이 3주간 매번 리셋됨) 최초 배포 시 반드시 확인:
-```bash
-sudo mkdir -p /opt/fida/secrets /opt/fida/.fida-state
+sudo mkdir -p /opt/fida/.fida-state
 sudo chown -R 100:101 /opt/fida/.fida-state
 ```
 

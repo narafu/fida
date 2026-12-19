@@ -1,5 +1,5 @@
 # fida 배포 bundle — kista-infra reconcile.sh가 `-p fida --project-directory /opt/fida`로 roles 순서(playwright-server → fida)대로 적용한다
-# .env·secrets/·.fida-state/는 /opt/fida 기준이라 release 디렉토리가 바뀌어도 유지된다. .env는 infra(secrets/fida.env)가 렌더링하므로 서버에서 직접 편집하지 말 것
+# .env·.fida-state/는 /opt/fida 기준이라 release 디렉토리가 바뀌어도 유지된다. .env는 infra(secrets/fida.env)가 렌더링하므로 서버에서 직접 편집하지 말 것
 # caddy는 이 파일 소관이 아니다 — kista-infra Caddy가 caddy/fida.caddy 스니펫으로 /actuator/health만 공개한다
 # bluegreen 파일 없음 — 스케줄러가 이중 실행되면 안 되므로 전부 stop-first
 
@@ -9,7 +9,6 @@ services:
     container_name: fida
     env_file: .env
     volumes:
-      - ./secrets:/secrets:ro
       - ./.fida-state:/state
     depends_on:
       playwright-server:

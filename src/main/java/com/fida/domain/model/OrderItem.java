@@ -15,11 +15,6 @@ public record OrderItem(
         return new OrderItem(price, OrderQuantity.parse(rawQuantity));
     }
 
-    // 시트 빈 줄 채우기용
-    public static OrderItem empty() {
-        return new OrderItem(null, null);
-    }
-
     public boolean isAll() {
         return quantity instanceof OrderQuantity.All;
     }

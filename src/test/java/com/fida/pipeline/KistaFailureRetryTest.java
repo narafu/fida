@@ -13,7 +13,6 @@ import com.fida.domain.port.out.KistaPort;
 import com.fida.domain.port.out.NotifyPort;
 import com.fida.domain.port.out.OcrPort;
 import com.fida.domain.port.out.ScraperPort;
-import com.fida.domain.port.out.SheetPort;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -48,7 +47,6 @@ class KistaFailureRetryTest {
     // 포트 목 — 외부 연동 없이 파이프라인 흐름만 검증
     private final ScraperPort scraper = mock(ScraperPort.class);
     private final OcrPort ocr = mock(OcrPort.class);
-    private final SheetPort sheet = mock(SheetPort.class);
     private final NotifyPort notify = mock(NotifyPort.class);
     private final KistaPort kista = mock(KistaPort.class);
     private final HeartbeatPort heartbeat = mock(HeartbeatPort.class);
@@ -60,7 +58,7 @@ class KistaFailureRetryTest {
 
     // 실제 서비스 + 실제 스케줄러 조합
     private final FandingScheduler scheduler = new FandingScheduler(
-            new TradingRecordService(scraper, ocr, sheet, notify, kista, RUN_DAY), notify, heartbeat, taskScheduler);
+            new TradingRecordService(scraper, ocr, notify, kista, RUN_DAY), notify, heartbeat, taskScheduler);
 
     @BeforeEach
     void setUp() {
@@ -101,7 +99,7 @@ class KistaFailureRetryTest {
     }
 
     @Test
-    @DisplayName("OCR 결과가 불완전하면 시트·매매 알림·KISTA를 건너뛰고 OCR 검증 실패로 알리며 07:20 재시도를 예약한다")
+    @DisplayName("OCR 결과가 불완전하면 매매 알림·KISTA를 건너뛰고 OCR 검증 실패로 알리며 07:20 재시도를 예약한다")
     void incomplete_ocr_result_schedules_retry_without_kista() {
         var incomplete = new ParsedOrder(List.of(OrderItem.of(new BigDecimal("26.10"), null)), List.of(),
                 new BigDecimal("1000"), null, null, 0);
@@ -109,7 +107,7 @@ class KistaFailureRetryTest {
 
         scheduler.run();
 
-        verifyNoInteractions(kista, sheet);
+        verifyNoInteractions(kista);
         verify(notify, never()).notify(any());
         verify(notify).notifyApplicationFailure(eq("FIDA scheduler"), isA(OcrValidationException.class));
         verify(taskScheduler, times(1)).schedule(any(Runnable.class), any(Instant.class));
@@ -117,7 +115,7 @@ class KistaFailureRetryTest {
     }
 
     @Test
-    @DisplayName("07:20 재시도는 실패한 KISTA 전송만 다시 하고 스크래핑·OCR·시트·매매 알림은 반복하지 않는다")
+    @DisplayName("07:20 재시도는 실패한 KISTA 전송만 다시 하고 스크래핑·OCR·매매 알림은 반복하지 않는다")
     void retry_after_kista_failure_repeats_only_kista() {
         when(kista.sendOrders(any()))
                 .thenThrow(new RuntimeException("Read timed out"))
@@ -130,15 +128,14 @@ class KistaFailureRetryTest {
 
         verify(scraper, times(1)).scrape();
         verify(ocr, times(1)).analyze(any());
-        verify(sheet, times(1)).update(any());
         verify(notify, times(1)).notify(any());
         verify(kista, times(2)).sendOrders(any());
     }
 
     @Test
-    @DisplayName("07:00에 시트만 실패하면 07:20 재시도는 시트만 다시 쓰고 KISTA를 다시 보내지 않는다")
-    void retry_after_sheet_only_failure_rewrites_only_sheet() {
-        doThrow(new RuntimeException("시트 실패")).doNothing().when(sheet).update(any());
+    @DisplayName("07:00에 매매 알림만 실패하면 07:20 재시도는 알림만 다시 보내고 KISTA를 다시 보내지 않는다")
+    void retry_after_notify_only_failure_resends_only_notify() {
+        doThrow(new RuntimeException("알림 실패")).doNothing().when(notify).notify(any());
         when(kista.sendOrders(any()))
                 .thenReturn(new KistaSendResult.Saved(UUID.fromString("550e8400-e29b-41d4-a716-446655440000")));
         scheduler.run();
@@ -147,9 +144,8 @@ class KistaFailureRetryTest {
 
         retry.getValue().run();
 
-        verify(sheet, times(2)).update(any());
+        verify(notify, times(2)).notify(any());
         verify(kista, times(1)).sendOrders(any());
-        verify(notify, times(1)).notify(any());
         verify(notify, never()).notifyKistaAlreadyStored(any());
         verify(notify, never()).notifyApplicationFailure(eq("FIDA scheduler 재시도"), any());
         verify(heartbeat, times(1)).ping();

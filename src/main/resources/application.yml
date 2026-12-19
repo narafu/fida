@@ -43,12 +43,6 @@ gemini:
 ocr:
   archive-path: ${OCR_ARCHIVE_PATH:/state/ocr-archive}
 
-google:
-  sheets:
-    spreadsheet-id: ${GOOGLE_SHEETS_SPREADSHEET_ID}
-    service-account-json-path: ${GOOGLE_SERVICE_ACCOUNT_JSON_PATH:/secrets/service-account.json}
-    sheet-name: Fanding
-
 heartbeat:
   url: ${HEARTBEAT_URL:}
 
