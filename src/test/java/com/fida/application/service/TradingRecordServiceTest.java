@@ -60,7 +60,7 @@ class TradingRecordServiceTest {
             List.of(), List.of(), new BigDecimal("1000"), null, null, 0);
     // 가격을 못 읽은 매도 행이 섞인 불완전한 OCR 결과
     private final ParsedOrder incompleteOrder = new ParsedOrder(
-            List.of(), List.of(new OrderItem(null, "5")), new BigDecimal("1000"), null, null, 5);
+            List.of(), List.of(OrderItem.of(null, "5")), new BigDecimal("1000"), null, null, 5);
     private final UUID sampleKistaId = UUID.fromString("550e8400-e29b-41d4-a716-446655440000");
 
     @Test

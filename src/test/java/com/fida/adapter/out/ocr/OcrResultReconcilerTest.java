@@ -5,6 +5,7 @@ import com.fida.adapter.out.ocr.GeminiResponseParser.LabeledValue;
 import com.fida.adapter.out.ocr.GeminiResponseParser.OrderTable;
 import com.fida.adapter.out.ocr.GeminiResponseParser.RawOrderItem;
 import com.fida.domain.model.OrderItem;
+import com.fida.domain.model.OrderQuantity;
 import com.fida.domain.model.ParsedOrder;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -50,9 +51,9 @@ class OcrResultReconcilerTest {
 
         assertThat(result.buyOrders()).hasSize(1);
         assertThat(result.buyOrders().get(0).price()).isEqualByComparingTo(new BigDecimal("75000"));
-        assertThat(result.buyOrders().get(0).qty()).isEqualTo("100");
+        assertThat(result.buyOrders().get(0).quantity()).isEqualTo(new OrderQuantity.Shares(100));
         assertThat(result.sellOrders()).hasSize(1);
-        assertThat(result.sellOrders().get(0).qty()).isEqualTo("ALL");
+        assertThat(result.sellOrders().get(0).isAll()).isTrue();
         assertThat(result.currentCycleStart()).isEqualByComparingTo(new BigDecimal("1000000"));
         assertThat(result.avgPrice()).isEqualByComparingTo(new BigDecimal("72000"));
         assertThat(result.holdings()).isEqualTo(200);
@@ -87,7 +88,7 @@ class OcrResultReconcilerTest {
         assertThat(result.buyOrders()).hasSize(2);
         assertThat(result.sellOrders()).hasSize(1);
         assertThat(result.sellOrders().get(0).price()).isEqualByComparingTo(new BigDecimal("236.54"));
-        assertThat(result.sellOrders().get(0).qty()).isEqualTo("ALL");
+        assertThat(result.sellOrders().get(0).isAll()).isTrue();
     }
 
     @Test
@@ -98,9 +99,9 @@ class OcrResultReconcilerTest {
         assertThat(reconciled.orderTableError()).isNull();
         assertThat(reconciled.order().buyOrders()).isEmpty();
         assertThat(reconciled.order().sellOrders()).containsExactly(
-                new OrderItem(new BigDecimal("57.79"), "8"),
-                new OrderItem(new BigDecimal("73.07"), "11"),
-                new OrderItem(new BigDecimal("33.54"), "4"));
+                OrderItem.of(new BigDecimal("57.79"), "8"),
+                OrderItem.of(new BigDecimal("73.07"), "11"),
+                OrderItem.of(new BigDecimal("33.54"), "4"));
     }
 
     @Test
@@ -112,7 +113,7 @@ class OcrResultReconcilerTest {
 
         assertThat(reconciled.orderTableError()).isNull();
         assertThat(reconciled.order().buyOrders()).isEmpty();
-        assertThat(reconciled.order().sellOrders()).containsExactly(new OrderItem(new BigDecimal("57.79"), "8"));
+        assertThat(reconciled.order().sellOrders()).containsExactly(OrderItem.of(new BigDecimal("57.79"), "8"));
     }
 
     @Test
@@ -201,6 +202,16 @@ class OcrResultReconcilerTest {
         ParsedOrder result = reconciled.order();
 
         assertThat(result.holdings()).isZero();
+        // 실제 0과 구분되지 않으므로 경고로 알린다
+        assertThat(reconciled.warnings()).filteredOn(w -> w.contains("보유 수량을 읽지 못함")).hasSize(1);
+    }
+
+    @Test
+    @DisplayName("holding_qty가 명시적으로 0이면 보유 수량 미판독 경고를 내지 않는다")
+    void analyze_does_not_warn_unknown_holdings_when_holding_qty_is_zero() {
+        var reconciled = OcrResultReconciler.reconcile(GeminiResponseParser.parse("{\"holding_qty\":0}"));
+
+        assertThat(reconciled.warnings()).noneMatch(w -> w.contains("보유 수량을 읽지 못함"));
     }
 
     @Test

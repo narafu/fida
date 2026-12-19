@@ -117,8 +117,8 @@ class KistaAdapterTest {
     @Test
     @DisplayName("매수 주문은 BUY, 매도 주문은 SELL direction으로 orders에 포함된다")
     void sendOrders_maps_buy_and_sell_to_orders_with_correct_direction() {
-        var buy = new OrderItem(new BigDecimal("10.50"), "3");
-        var sell = new OrderItem(new BigDecimal("20.00"), "5");
+        var buy = OrderItem.of(new BigDecimal("10.50"), "3");
+        var sell = OrderItem.of(new BigDecimal("20.00"), "5");
 
         expectSuccess();
         adapter.sendOrders(recordWith(List.of(buy), List.of(sell), DEFAULT_CYCLE_START, null, new BigDecimal("15.00"), 5));
@@ -136,9 +136,9 @@ class KistaAdapterTest {
     @Test
     @DisplayName("orders 배열은 BUY가 먼저, SELL이 나중 순서다")
     void sendOrders_buy_orders_precede_sell_orders() {
-        var buy1 = new OrderItem(new BigDecimal("10.00"), "1");
-        var buy2 = new OrderItem(new BigDecimal("11.00"), "2");
-        var sell = new OrderItem(new BigDecimal("12.00"), "3");
+        var buy1 = OrderItem.of(new BigDecimal("10.00"), "1");
+        var buy2 = OrderItem.of(new BigDecimal("11.00"), "2");
+        var sell = OrderItem.of(new BigDecimal("12.00"), "3");
 
         expectSuccess();
         adapter.sendOrders(recordWith(List.of(buy1, buy2), List.of(sell), DEFAULT_CYCLE_START, null, new BigDecimal("11.50"), 3));
@@ -153,7 +153,7 @@ class KistaAdapterTest {
     @Test
     @DisplayName("qty가 \"ALL\"이면 quantity=null이 된다")
     void sendOrders_qty_jeonbu_becomes_null() {
-        var jeonbu = new OrderItem(new BigDecimal("15.00"), "ALL");
+        var jeonbu = OrderItem.of(new BigDecimal("15.00"), "ALL");
 
         expectSuccess();
         adapter.sendOrders(recordWith(List.of(jeonbu), List.of()));
@@ -247,8 +247,8 @@ class KistaAdapterTest {
                         """, JsonCompareMode.STRICT))
                 .andRespond(withSuccess("{\"id\":\"" + SAVED_ID + "\"}", MediaType.APPLICATION_JSON));
 
-        adapter.sendOrders(recordWith(List.of(new OrderItem(new BigDecimal("10.50"), "3")),
-                List.of(new OrderItem(new BigDecimal("20.00"), "ALL")), DEFAULT_CYCLE_START, null, new BigDecimal("15.00"), 5));
+        adapter.sendOrders(recordWith(List.of(OrderItem.of(new BigDecimal("10.50"), "3")),
+                List.of(OrderItem.of(new BigDecimal("20.00"), "ALL")), DEFAULT_CYCLE_START, null, new BigDecimal("15.00"), 5));
 
         mockServer.verify();
     }

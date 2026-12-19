@@ -1,4 +1,4 @@
-package com.fida.common;
+package com.fida.adapter.out.ocr;
 
 import tools.jackson.core.JsonParser;
 import tools.jackson.databind.DeserializationContext;
@@ -6,7 +6,8 @@ import tools.jackson.databind.ValueDeserializer;
 
 import java.math.BigDecimal;
 
-public class CommaBigDecimalDeserializer extends ValueDeserializer<BigDecimal> {
+// Gemini 응답의 "1,234.5" 같은 숫자 문자열을 BigDecimal로 — GeminiResponseParser 전용이라 OCR 어댑터 패키지에 둔다
+class CommaBigDecimalDeserializer extends ValueDeserializer<BigDecimal> {
     @Override
     public BigDecimal deserialize(JsonParser p, DeserializationContext ctxt) {
         String value = p.getString();

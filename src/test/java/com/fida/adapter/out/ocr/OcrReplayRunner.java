@@ -456,7 +456,7 @@ class OcrReplayRunner {
 
     private static String items(List<OrderItem> items) {
         return items.stream()
-                .map(i -> num(i.price()) + "x" + (i.isAll() ? OrderItem.ALL : i.quantity()))
+                .map(i -> num(i.price()) + "x" + (i.quantity().isSubmittable() ? i.quantity().text() : "0")) // 이전 비교 결과와 같은 표기
                 .collect(Collectors.joining(", ", "[", "]"));
     }
 

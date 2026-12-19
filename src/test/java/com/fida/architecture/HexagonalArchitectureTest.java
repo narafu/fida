@@ -9,6 +9,7 @@ import org.junit.jupiter.api.Test;
 
 import static com.tngtech.archunit.lang.syntax.ArchRuleDefinition.classes;
 import static com.tngtech.archunit.lang.syntax.ArchRuleDefinition.noClasses;
+import static com.tngtech.archunit.library.dependencies.SlicesRuleDefinition.slices;
 
 @DisplayName("Hexagonal Architecture 규칙")
 class HexagonalArchitectureTest {
@@ -62,6 +63,14 @@ class HexagonalArchitectureTest {
                 .should().dependOnClassesThat()
                 .resideInAPackage("com.fida.adapter..");
         rule.check(classes);
+    }
+
+    @Test
+    @DisplayName("아웃바운드 어댑터끼리는 직접 의존하지 않는다 — 다른 외부 연동이 필요하면 포트를 쓴다")
+    void outbound_adapters_must_not_depend_on_each_other() {
+        slices().matching("com.fida.adapter.out.(*)..")
+                .should().notDependOnEachOther()
+                .check(classes);
     }
 
     @Test

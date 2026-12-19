@@ -16,7 +16,6 @@ import org.springframework.web.client.RestClient;
 @RequiredArgsConstructor
 public class KistaAdapter implements KistaPort {
 
-    private static final String SYMBOL = "SOXL";
     private static final String INTERNAL_ORDER_PATH = "/api/internal/fida-orders";
     private static final String X_INTERNAL_TOKEN_HEADER = "X-Internal-Token";
 
@@ -29,7 +28,7 @@ public class KistaAdapter implements KistaPort {
 
     @Override
     public KistaSendResult sendOrders(TradingRecord record) {
-        var request = FidaOrderRequest.of(record, SYMBOL);
+        var request = FidaOrderRequest.of(record);
 
         // 4xx/5xx는 기본 상태 핸들러가 HttpClientErrorException/HttpServerErrorException으로 던진다
         KistaOrderResponse response;

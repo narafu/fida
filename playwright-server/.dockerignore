@@ -2,3 +2,5 @@ node_modules
 npm-debug.log
 # 빌드 시 /app/.cache/puppeteer에 받은 브라우저를 로컬 캐시가 덮어쓰지 않게
 .cache
+# 단위 테스트는 운영 이미지에 넣지 않는다
+test

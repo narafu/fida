@@ -128,7 +128,20 @@ class FandingScraperAdapterTest {
 
         assertThatThrownBy(() -> adapter.scrape())
                 .isInstanceOf(ScraperException.class)
-                .hasMessageContaining("로그인 실패");
+                .hasMessage("Fanding 로그인 실패: 로그인 실패");
+    }
+
+    @Test
+    @DisplayName("문구로 원인을 가리지 못한 success=false 응답은 '스크래핑 실패' 요약을 붙인다")
+    void scrape_prefixes_generic_summary_on_unclassified_failure_response() {
+        mockServer.expect(requestTo(SCRAPER_URL))
+                .andRespond(withSuccess("""
+                        {"success": false, "error": "timeout"}
+                        """, MediaType.APPLICATION_JSON));
+
+        assertThatThrownBy(() -> adapter.scrape())
+                .isInstanceOf(ScraperException.class)
+                .hasMessage("스크래핑 실패: timeout");
     }
 
     @Test
@@ -138,7 +151,8 @@ class FandingScraperAdapterTest {
                 .andRespond(withServerError());
 
         assertThatThrownBy(() -> adapter.scrape())
-                .isInstanceOf(ScraperException.class);
+                .isInstanceOf(ScraperException.class)
+                .message().startsWith("Fanding 스크래퍼 실패: playwright-server 호출 실패: 500");
     }
 
     @Test
@@ -154,8 +168,22 @@ class FandingScraperAdapterTest {
 
         assertThatThrownBy(() -> adapter.scrape())
                 .isInstanceOf(ScraperException.class)
-                .hasMessageContaining("로그인 실패")
+                .hasMessageStartingWith("Fanding 로그인 실패: playwright-server 호출 실패: 500")
                 .hasMessageContaining("stderr");
+    }
+
+    @Test
+    @DisplayName("사이드카 오류 문구로 요약을 골라 메시지 맨 앞에 붙인다 — 브라우저 기동 실패가 가장 먼저")
+    void withSummary_prefixes_summary_chosen_from_sidecar_error() {
+        var fallback = "Fanding 스크래퍼 실패";
+        assertThat(FandingScraperAdapter.withSummary("Failed to launch the browser process! 로그인 실패", fallback, "상세"))
+                .isEqualTo("브라우저 실행 실패 (Chromium/Puppeteer): 상세");
+        assertThat(FandingScraperAdapter.withSummary("로그인 실패: 자격증명을 확인하세요.", fallback, "상세"))
+                .isEqualTo("Fanding 로그인 실패: 상세");
+        assertThat(FandingScraperAdapter.withSummary("게시글 본문에서 이미지를 찾을 수 없습니다.", fallback, "상세"))
+                .isEqualTo("Fanding 게시글 이미지 없음: 상세");
+        assertThat(FandingScraperAdapter.withSummary("timeout", fallback, "상세")).isEqualTo("Fanding 스크래퍼 실패: 상세");
+        assertThat(FandingScraperAdapter.withSummary(null, fallback, "상세")).isEqualTo("Fanding 스크래퍼 실패: 상세");
     }
 
     @Test

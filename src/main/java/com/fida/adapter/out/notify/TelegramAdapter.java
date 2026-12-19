@@ -39,7 +39,7 @@ public class TelegramAdapter implements NotifyPort {
         var order = record.order();
         int totalOrders = order.buyOrders().size() + order.sellOrders().size();
         String idStr = savedId != null ? savedId.toString().substring(0, 8) + "..." : "-";
-        sendQuietly("✅ KISTA 저장 완료\n📅 " + record.date() + "\n🆔 " + idStr + "\n🎫 SOXL " + totalOrders + "건");
+        sendQuietly("✅ KISTA 저장 완료\n📅 " + record.date() + "\n🆔 " + idStr + "\n🎫 " + TradingRecord.TICKER + " " + totalOrders + "건");
     }
 
     @Override
@@ -130,26 +130,13 @@ public class TelegramAdapter implements NotifyPort {
 
     private String fmtQty(OrderItem item) {
         if (item.isAll()) return "전부";
-        return item.qty() != null ? item.qty() : "-";
+        var text = item.quantity().text();
+        return text != null ? text : "-";
     }
 
+    // 요약은 예외를 만든 어댑터가 메시지 맨 앞에 붙인다(스크래퍼: "{요약}: {상세}", Gemini 429: GeminiClient 메시지) — 여기선 길이만 자른다
     private String summarizeReason(Throwable cause) {
         String message = (cause != null && cause.getMessage() != null) ? cause.getMessage() : "알 수 없는 오류";
-        if (message.contains("Failed to launch the browser process")) {
-            return "브라우저 실행 실패 (Chromium/Puppeteer)";
-        }
-        if (message.contains("Too Many Requests") || message.contains("RESOURCE_EXHAUSTED") || message.contains("quota")) {
-            return "Gemini API 한도 초과 (429)";
-        }
-        if (message.contains("로그인 실패")) {
-            return "Fanding 로그인 실패";
-        }
-        if (message.contains("이미지를 찾을 수 없습니다")) {
-            return "Fanding 게시글 이미지 없음";
-        }
-        if (message.contains("playwright-server 호출 실패")) {
-            return "Fanding 스크래퍼 실패";
-        }
         return message.length() > 180 ? message.substring(0, 180) + "..." : message;
     }
 }

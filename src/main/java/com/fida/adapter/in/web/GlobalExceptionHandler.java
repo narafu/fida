@@ -13,6 +13,7 @@ import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.TypeMismatchException;
 import org.springframework.http.HttpStatus;
+import org.springframework.http.HttpStatusCode;
 import org.springframework.http.ProblemDetail;
 import org.springframework.http.converter.HttpMessageNotReadableException;
 import org.springframework.web.ErrorResponse;
@@ -33,68 +34,47 @@ public class GlobalExceptionHandler {
     @ExceptionHandler(ScraperException.class)
     public ProblemDetail handleScraper(ScraperException ex) {
         log.warn("ScraperException: {}", ex.getMessage(), ex);
-        notifyPort.notifyApplicationFailure("HTTP scraper", ex);
-        ProblemDetail detail = ProblemDetail.forStatusAndDetail(HttpStatus.SERVICE_UNAVAILABLE, ex.getMessage());
-        detail.setTitle("Scraper Unavailable");
-        return detail;
+        return notifyAndRespond("HTTP scraper", ex, HttpStatus.SERVICE_UNAVAILABLE, "Scraper Unavailable");
     }
 
     // 새 게시글이 아직 없음 — 스크래퍼 장애가 아니라 원천 데이터가 아직 없는 상태라 제목을 나눠 503으로 알린다
     @ExceptionHandler(StalePostException.class)
     public ProblemDetail handleStalePost(StalePostException ex) {
         log.warn("StalePostException: {}", ex.getMessage());
-        notifyPort.notifyApplicationFailure("HTTP stale post", ex);
-        ProblemDetail detail = ProblemDetail.forStatusAndDetail(HttpStatus.SERVICE_UNAVAILABLE, ex.getMessage());
-        detail.setTitle("No New Post");
-        return detail;
+        return notifyAndRespond("HTTP stale post", ex, HttpStatus.SERVICE_UNAVAILABLE, "No New Post");
     }
 
     @ExceptionHandler(IllegalArgumentException.class)
     public ProblemDetail handleIllegalArgument(IllegalArgumentException ex) {
-        notifyPort.notifyApplicationFailure("HTTP invalid request", ex);
-        ProblemDetail detail = ProblemDetail.forStatusAndDetail(HttpStatus.BAD_REQUEST, ex.getMessage());
-        detail.setTitle("Invalid Request");
-        return detail;
+        return notifyAndRespond("HTTP invalid request", ex, HttpStatus.BAD_REQUEST, "Invalid Request");
     }
 
     // KISTA 응답 불일치·null 응답 등 내부 상태 오류 — 500 + 텔레그램 알림
     @ExceptionHandler(IllegalStateException.class)
     public ProblemDetail handleIllegalState(IllegalStateException ex) {
         log.error("IllegalStateException: {}", ex.getMessage(), ex);
-        notifyPort.notifyApplicationFailure("HTTP internal state", ex);
-        ProblemDetail detail = ProblemDetail.forStatusAndDetail(HttpStatus.INTERNAL_SERVER_ERROR, ex.getMessage());
-        detail.setTitle("Internal State Error");
-        return detail;
+        return notifyAndRespond("HTTP internal state", ex, HttpStatus.INTERNAL_SERVER_ERROR, "Internal State Error");
     }
 
     // OCR 결과 검증 실패 — 외부 장애가 아닌 처리 불가 데이터라 422. 앞단에서 알린 곳이 없어 여기서 알림
     @ExceptionHandler(OcrValidationException.class)
     public ProblemDetail handleOcrValidation(OcrValidationException ex) {
         log.warn("OcrValidationException: {}", ex.getMessage());
-        notifyPort.notifyApplicationFailure("HTTP OCR validation", ex);
-        ProblemDetail detail = ProblemDetail.forStatusAndDetail(HttpStatus.UNPROCESSABLE_CONTENT, ex.getMessage());
-        detail.setTitle("OCR Result Invalid");
-        return detail;
+        return notifyAndRespond("HTTP OCR validation", ex, HttpStatus.UNPROCESSABLE_CONTENT, "OCR Result Invalid");
     }
 
     // OCR 실패(Gemini 오류 포함) — OCR 어댑터는 알리지 않으므로 여기서 한 번 알림
     @ExceptionHandler(OcrException.class)
     public ProblemDetail handleOcr(OcrException ex) {
         log.warn("OcrException: {}", ex.getMessage());
-        notifyPort.notifyApplicationFailure("HTTP OCR", ex);
-        ProblemDetail detail = ProblemDetail.forStatusAndDetail(HttpStatus.SERVICE_UNAVAILABLE, ex.getMessage());
-        detail.setTitle("OCR Failed");
-        return detail;
+        return notifyAndRespond("HTTP OCR", ex, HttpStatus.SERVICE_UNAVAILABLE, "OCR Failed");
     }
 
     // KISTA 전송 실패 — 실패 알림은 최상위에서 한 번만 보내므로 여기서 알림
     @ExceptionHandler(KistaException.class)
     public ProblemDetail handleKista(KistaException ex) {
         log.warn("KistaException: {}", ex.getMessage(), ex);
-        notifyPort.notifyApplicationFailure("HTTP kista", ex);
-        ProblemDetail detail = ProblemDetail.forStatusAndDetail(HttpStatus.SERVICE_UNAVAILABLE, ex.getMessage());
-        detail.setTitle("KISTA Send Failed");
-        return detail;
+        return notifyAndRespond("HTTP kista", ex, HttpStatus.SERVICE_UNAVAILABLE, "KISTA Send Failed");
     }
 
     private static final JsonMapper objectMapper = JsonMapper.builderWithJackson2Defaults().build();
@@ -103,9 +83,7 @@ public class GlobalExceptionHandler {
     @ExceptionHandler(HttpStatusCodeException.class)
     public ProblemDetail handleExternalHttpError(HttpStatusCodeException ex) {
         log.warn("외부 API HTTP 오류 {}: {}", ex.getStatusCode(), ex.getResponseBodyAsString());
-        notifyPort.notifyApplicationFailure("HTTP external API", ex);
-        ProblemDetail detail = ProblemDetail.forStatusAndDetail(ex.getStatusCode(), ex.getMessage());
-        detail.setTitle("External API Error");
+        ProblemDetail detail = notifyAndRespond("HTTP external API", ex, ex.getStatusCode(), "External API Error");
         // 응답 바디가 JSON이면 파싱해서 포함, 아니면 원문 문자열로 포함
         try {
             detail.setProperty("externalError", objectMapper.readTree(ex.getResponseBodyAsString()));
@@ -119,20 +97,14 @@ public class GlobalExceptionHandler {
     @ExceptionHandler(RestClientException.class)
     public ProblemDetail handleExternalNetworkError(RestClientException ex) {
         log.warn("외부 API 네트워크 오류: {}", ex.getMessage());
-        notifyPort.notifyApplicationFailure("HTTP external network", ex);
-        ProblemDetail detail = ProblemDetail.forStatusAndDetail(HttpStatus.SERVICE_UNAVAILABLE, ex.getMessage());
-        detail.setTitle("External API Unavailable");
-        return detail;
+        return notifyAndRespond("HTTP external network", ex, HttpStatus.SERVICE_UNAVAILABLE, "External API Unavailable");
     }
 
     // 시트 기록 실패 — 503 + 텔레그램 알림
     @ExceptionHandler(SheetException.class)
     public ProblemDetail handleSheet(SheetException ex) {
         log.warn("SheetException: {}", ex.getMessage(), ex);
-        notifyPort.notifyApplicationFailure("HTTP sheet", ex);
-        ProblemDetail detail = ProblemDetail.forStatusAndDetail(HttpStatus.SERVICE_UNAVAILABLE, ex.getMessage());
-        detail.setTitle("Sheet Unavailable");
-        return detail;
+        return notifyAndRespond("HTTP sheet", ex, HttpStatus.SERVICE_UNAVAILABLE, "Sheet Unavailable");
     }
 
     // 텔레그램 자체 실패 — 알림 채널이 죽었을 수 있어 단독 실패면 재알림 없이 로그만
@@ -145,6 +117,14 @@ public class GlobalExceptionHandler {
         }
         ProblemDetail detail = ProblemDetail.forStatusAndDetail(HttpStatus.SERVICE_UNAVAILABLE, "텔레그램 알림 실패");
         detail.setTitle("Notify Unavailable");
+        return detail;
+    }
+
+    // 실패를 텔레그램으로 한 번 알리고, 예외 메시지를 detail로 담은 ProblemDetail을 돌려준다
+    private ProblemDetail notifyAndRespond(String source, Exception ex, HttpStatusCode status, String title) {
+        notifyPort.notifyApplicationFailure(source, ex);
+        ProblemDetail detail = ProblemDetail.forStatusAndDetail(status, ex.getMessage());
+        detail.setTitle(title);
         return detail;
     }
 
