@@ -14,7 +14,6 @@ import com.fida.domain.port.out.KistaPort;
 import com.fida.domain.port.out.NotifyPort;
 import com.fida.domain.port.out.OcrPort;
 import com.fida.domain.port.out.ScraperPort;
-import com.fida.domain.port.out.SheetPort;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -42,7 +41,6 @@ class TradingRecordServiceTest {
 
     @Mock ScraperPort scraperPort;
     @Mock OcrPort ocrPort;
-    @Mock SheetPort sheetPort;
     @Mock NotifyPort notifyPort;
     @Mock KistaPort kistaPort;
 
@@ -55,7 +53,7 @@ class TradingRecordServiceTest {
     }
 
     private TradingRecordService service(Clock clock) {
-        return new TradingRecordService(scraperPort, ocrPort, sheetPort, notifyPort, kistaPort, clock);
+        return new TradingRecordService(scraperPort, ocrPort, notifyPort, kistaPort, clock);
     }
 
     private final ScrapedPost samplePost = new ScrapedPost(
@@ -68,7 +66,7 @@ class TradingRecordServiceTest {
     private final UUID sampleKistaId = UUID.fromString("550e8400-e29b-41d4-a716-446655440000");
 
     @Test
-    @DisplayName("process()는 scrape → OCR → sheet 업데이트 → notify 순으로 실행된다")
+    @DisplayName("process()는 scrape → OCR → notify → KISTA 순으로 실행된다")
     void process_executes_full_pipeline_in_order() {
         when(scraperPort.scrape()).thenReturn(samplePost);
         when(ocrPort.analyze(samplePost.images())).thenReturn(sampleOrder);
@@ -77,16 +75,16 @@ class TradingRecordServiceTest {
 
         service.process();
 
-        var inOrder = inOrder(scraperPort, ocrPort, sheetPort, notifyPort);
+        var inOrder = inOrder(scraperPort, ocrPort, notifyPort, kistaPort);
         inOrder.verify(scraperPort).scrape();
         inOrder.verify(ocrPort).analyze(samplePost.images());
-        inOrder.verify(sheetPort).update(any(TradingRecord.class));
         inOrder.verify(notifyPort).notify(any(TradingRecord.class));
+        inOrder.verify(kistaPort).sendOrders(any(TradingRecord.class));
     }
 
     @Test
-    @DisplayName("sheet와 notify에 전달되는 TradingRecord는 ScrapedPost 정보를 담는다")
-    void process_passes_correct_tradingRecord_to_sheet_and_notify() {
+    @DisplayName("notify에 전달되는 TradingRecord는 ScrapedPost 정보를 담는다")
+    void process_passes_correct_tradingRecord_to_notify() {
         when(scraperPort.scrape()).thenReturn(samplePost);
         when(ocrPort.analyze(any())).thenReturn(sampleOrder);
         when(kistaPort.sendOrders(any())).thenReturn(new KistaSendResult.Saved(sampleKistaId));
@@ -95,7 +93,7 @@ class TradingRecordServiceTest {
         service.process();
 
         var captor = ArgumentCaptor.forClass(TradingRecord.class);
-        verify(sheetPort).update(captor.capture());
+        verify(notifyPort).notify(captor.capture());
         assertThat(captor.getValue().postTitle()).isEqualTo("매매표");
         assertThat(captor.getValue().date()).isEqualTo(LocalDate.of(2024, 1, 15));
     }
@@ -128,8 +126,7 @@ class TradingRecordServiceTest {
                 .hasMessageContaining("2024-01-15")
                 .hasMessageContaining("KISTA 연결 오류");
 
-        // 앞 단계(시트·매매 알림)는 KISTA 실패와 무관하게 수행된다
-        verify(sheetPort).update(any());
+        // 앞 단계(매매 알림)는 KISTA 실패와 무관하게 수행된다
         verify(notifyPort).notify(any());
     }
 
@@ -177,37 +174,6 @@ class TradingRecordServiceTest {
     }
 
     @Test
-    @DisplayName("sheet.update는 KISTA 결과에 관계없이 항상 먼저 완료된다")
-    void process_sheet_update_always_precedes_kista() {
-        when(scraperPort.scrape()).thenReturn(samplePost);
-        when(ocrPort.analyze(any())).thenReturn(sampleOrder);
-        doThrow(new RuntimeException("KISTA 오류")).when(kistaPort).sendOrders(any());
-        var service = service(RUN_DAY);
-
-        assertThatThrownBy(service::process).isInstanceOf(KistaException.class);
-
-        var inOrder = inOrder(sheetPort, kistaPort);
-        inOrder.verify(sheetPort).update(any());
-        inOrder.verify(kistaPort).sendOrders(any());
-    }
-
-    @Test
-    @DisplayName("sheet.update 실패해도 notify와 KISTA 전송은 수행하고 sheet 예외를 전파한다")
-    void process_still_notifies_and_sends_kista_when_sheet_fails() {
-        when(scraperPort.scrape()).thenReturn(samplePost);
-        when(ocrPort.analyze(any())).thenReturn(sampleOrder);
-        when(kistaPort.sendOrders(any())).thenReturn(new KistaSendResult.Saved(sampleKistaId));
-        var sheetError = new RuntimeException("시트 실패");
-        doThrow(sheetError).when(sheetPort).update(any());
-        var service = service(RUN_DAY);
-
-        assertThatThrownBy(service::process).isSameAs(sheetError);
-
-        verify(notifyPort).notify(any(TradingRecord.class));
-        verify(kistaPort).sendOrders(any(TradingRecord.class));
-    }
-
-    @Test
     @DisplayName("notify 실패해도 KISTA 전송은 수행하고 notify 예외를 전파한다")
     void process_still_sends_kista_when_notify_fails() {
         when(scraperPort.scrape()).thenReturn(samplePost);
@@ -219,45 +185,26 @@ class TradingRecordServiceTest {
 
         assertThatThrownBy(service::process).isSameAs(notifyError);
 
-        verify(sheetPort).update(any(TradingRecord.class));
         verify(kistaPort).sendOrders(any(TradingRecord.class));
     }
 
     @Test
-    @DisplayName("sheet와 notify 모두 실패하면 sheet 예외를 전파하고 notify 예외는 suppressed에 담는다")
-    void process_rethrows_sheet_error_with_notify_error_suppressed() {
+    @DisplayName("매매 알림과 KISTA가 모두 실패하면 알림 예외를 전파하고 KISTA 예외는 suppressed에 담는다")
+    void process_rethrows_notify_error_with_kista_error_suppressed() {
         when(scraperPort.scrape()).thenReturn(samplePost);
         when(ocrPort.analyze(any())).thenReturn(sampleOrder);
-        when(kistaPort.sendOrders(any())).thenReturn(new KistaSendResult.Saved(sampleKistaId));
-        var sheetError = new RuntimeException("시트 실패");
         var notifyError = new RuntimeException("알림 실패");
-        doThrow(sheetError).when(sheetPort).update(any());
         doThrow(notifyError).when(notifyPort).notify(any());
-        var service = service(RUN_DAY);
-
-        assertThatThrownBy(service::process).isSameAs(sheetError);
-
-        assertThat(sheetError.getSuppressed()).containsExactly(notifyError);
-        verify(kistaPort).sendOrders(any(TradingRecord.class));
-    }
-
-    @Test
-    @DisplayName("시트와 KISTA가 모두 실패하면 시트 예외를 전파하고 KISTA 예외는 suppressed에 담는다")
-    void process_rethrows_sheet_error_with_kista_error_suppressed() {
-        when(scraperPort.scrape()).thenReturn(samplePost);
-        when(ocrPort.analyze(any())).thenReturn(sampleOrder);
-        var sheetError = new RuntimeException("시트 실패");
-        doThrow(sheetError).when(sheetPort).update(any());
         doThrow(new RuntimeException("KISTA 연결 오류")).when(kistaPort).sendOrders(any());
         var service = service(RUN_DAY);
 
-        assertThatThrownBy(service::process).isSameAs(sheetError);
+        assertThatThrownBy(service::process).isSameAs(notifyError);
 
-        assertThat(sheetError.getSuppressed()).singleElement().isInstanceOf(KistaException.class);
+        assertThat(notifyError.getSuppressed()).singleElement().isInstanceOf(KistaException.class);
     }
 
     @Test
-    @DisplayName("OCR 결과가 불완전하면 시트·매매 알림·KISTA를 모두 건너뛰고 OcrValidationException을 전파한다")
+    @DisplayName("OCR 결과가 불완전하면 매매 알림·KISTA를 모두 건너뛰고 OcrValidationException을 전파한다")
     void process_blocks_every_step_when_validation_fails() {
         when(scraperPort.scrape()).thenReturn(samplePost);
         when(ocrPort.analyze(any())).thenReturn(incompleteOrder);
@@ -268,12 +215,12 @@ class TradingRecordServiceTest {
                 .hasMessageContaining("가격·수량");
 
         // 일부만 반영된 상태를 남기지 않는다 — 실패 알림은 호출 최상위가 보낸다
-        verifyNoInteractions(sheetPort, notifyPort, kistaPort);
+        verifyNoInteractions(notifyPort, kistaPort);
     }
 
     @Test
-    @DisplayName("currentCycleStart가 없으면 A8을 덮어쓰지 않도록 시트 기록 전에 차단한다")
-    void process_does_not_touch_sheet_when_cycle_start_missing() {
+    @DisplayName("currentCycleStart가 없으면 매매 알림·KISTA 전송 전에 차단한다")
+    void process_blocks_steps_when_cycle_start_missing() {
         when(scraperPort.scrape()).thenReturn(samplePost);
         when(ocrPort.analyze(any())).thenReturn(new ParsedOrder(List.of(), List.of(), null, null, null, 0));
         var service = service(RUN_DAY);
@@ -282,7 +229,7 @@ class TradingRecordServiceTest {
                 .isInstanceOf(OcrValidationException.class)
                 .hasMessageContaining("currentCycleStart");
 
-        verifyNoInteractions(sheetPort);
+        verifyNoInteractions(notifyPort, kistaPort);
     }
 
     @Test
@@ -296,7 +243,7 @@ class TradingRecordServiceTest {
                 .hasMessageContaining("2024-01-15")
                 .hasMessageContaining("2024-01-16");
 
-        verifyNoInteractions(ocrPort, sheetPort, notifyPort, kistaPort);
+        verifyNoInteractions(ocrPort, notifyPort, kistaPort);
     }
 
     @Test
@@ -329,7 +276,7 @@ class TradingRecordServiceTest {
     // ── 07:20 재시도: 실패한 단계만 ──
 
     @Test
-    @DisplayName("KISTA만 실패한 뒤 재시도하면 스크래핑·OCR·시트·매매 알림 없이 KISTA 전송만 다시 한다")
+    @DisplayName("KISTA만 실패한 뒤 재시도하면 스크래핑·OCR·매매 알림 없이 KISTA 전송만 다시 한다")
     void retry_resends_only_kista_after_kista_failure() {
         when(scraperPort.scrape()).thenReturn(samplePost);
         when(ocrPort.analyze(any())).thenReturn(sampleOrder);
@@ -343,29 +290,27 @@ class TradingRecordServiceTest {
 
         verify(scraperPort, times(1)).scrape();
         verify(ocrPort, times(1)).analyze(any());
-        verify(sheetPort, times(1)).update(any());
         verify(notifyPort, times(1)).notify(any());
         verify(kistaPort, times(2)).sendOrders(any());
         verify(notifyPort).notifyKistaSuccess(any(), eq(sampleKistaId));
     }
 
     @Test
-    @DisplayName("시트만 실패한 뒤 재시도하면 같은 기록으로 시트만 다시 쓰고 KISTA는 다시 보내지 않는다")
-    void retry_rewrites_only_sheet_after_sheet_failure() {
+    @DisplayName("매매 알림만 실패한 뒤 재시도하면 같은 기록으로 알림만 다시 보내고 KISTA는 다시 보내지 않는다")
+    void retry_resends_only_trade_notify_after_notify_failure() {
         when(scraperPort.scrape()).thenReturn(samplePost);
         when(ocrPort.analyze(any())).thenReturn(sampleOrder);
         when(kistaPort.sendOrders(any())).thenReturn(new KistaSendResult.Saved(sampleKistaId));
-        doThrow(new RuntimeException("시트 실패")).doNothing().when(sheetPort).update(any());
+        doThrow(new RuntimeException("알림 실패")).doNothing().when(notifyPort).notify(any());
         var service = service(RUN_DAY);
-        assertThatThrownBy(service::process).hasMessage("시트 실패");
+        assertThatThrownBy(service::process).hasMessage("알림 실패");
 
         service.retryFailedSteps();
 
         var records = ArgumentCaptor.forClass(TradingRecord.class);
-        verify(sheetPort, times(2)).update(records.capture());
+        verify(notifyPort, times(2)).notify(records.capture());
         assertThat(records.getAllValues().get(1)).isSameAs(records.getAllValues().get(0));
         verify(kistaPort, times(1)).sendOrders(any());
-        verify(notifyPort, times(1)).notify(any());
         verify(notifyPort, never()).notifyKistaAlreadyStored(any());
     }
 
@@ -374,17 +319,21 @@ class TradingRecordServiceTest {
     void retry_rethrows_when_failed_step_fails_again() {
         when(scraperPort.scrape()).thenReturn(samplePost);
         when(ocrPort.analyze(any())).thenReturn(sampleOrder);
-        doThrow(new RuntimeException("시트 실패")).when(sheetPort).update(any());
-        doThrow(new RuntimeException("텔레그램 실패")).doNothing().when(notifyPort).notify(any());
-        when(kistaPort.sendOrders(any())).thenReturn(new KistaSendResult.Saved(sampleKistaId));
+        doThrow(new RuntimeException("텔레그램 실패")).when(notifyPort).notify(any());
+        when(kistaPort.sendOrders(any()))
+                .thenThrow(new RuntimeException("Read timed out"))
+                .thenReturn(new KistaSendResult.Saved(sampleKistaId));
         var service = service(RUN_DAY);
-        assertThatThrownBy(service::process).hasMessage("시트 실패");
+        assertThatThrownBy(service::process).hasMessage("텔레그램 실패");
 
-        assertThatThrownBy(service::retryFailedSteps).hasMessage("시트 실패");
+        assertThatThrownBy(service::retryFailedSteps).hasMessage("텔레그램 실패");
 
-        verify(sheetPort, times(2)).update(any());
         verify(notifyPort, times(2)).notify(any());
-        verify(kistaPort, times(1)).sendOrders(any());
+        verify(kistaPort, times(2)).sendOrders(any());
+
+        // 다음 재시도는 여전히 실패한 매매 알림만 다시 보낸다 — 성공한 KISTA는 반복하지 않는다
+        assertThatThrownBy(service::retryFailedSteps).hasMessage("텔레그램 실패");
+        verify(kistaPort, times(2)).sendOrders(any());
     }
 
     @Test
@@ -402,7 +351,7 @@ class TradingRecordServiceTest {
 
         verify(scraperPort, times(2)).scrape();
         verify(ocrPort, times(2)).analyze(any());
-        verify(sheetPort, times(1)).update(any());
+        verify(notifyPort, times(1)).notify(any());
         verify(kistaPort, times(1)).sendOrders(any());
     }
 
@@ -435,11 +384,11 @@ class TradingRecordServiceTest {
         var service = service(RUN_DAY);
         assertThatThrownBy(service::process).isInstanceOf(ScraperException.class);
         service.process();
-        clearInvocations(scraperPort, ocrPort, sheetPort, notifyPort, kistaPort);
+        clearInvocations(scraperPort, ocrPort, notifyPort, kistaPort);
 
         service.retryFailedSteps();
 
-        verifyNoInteractions(scraperPort, ocrPort, sheetPort, notifyPort, kistaPort);
+        verifyNoInteractions(scraperPort, ocrPort, notifyPort, kistaPort);
     }
 
     @Test
@@ -459,7 +408,7 @@ class TradingRecordServiceTest {
 
         verify(scraperPort, times(3)).scrape();
         verify(ocrPort, times(2)).analyze(any());
-        verify(sheetPort, times(2)).update(any());
+        verify(notifyPort, times(2)).notify(any());
         verify(kistaPort, times(2)).sendOrders(any());
     }
 
@@ -474,11 +423,11 @@ class TradingRecordServiceTest {
         var service = service(RUN_DAY);
         assertThatThrownBy(service::process).isInstanceOf(KistaException.class);
         service.retryFailedSteps();
-        clearInvocations(scraperPort, ocrPort, sheetPort, notifyPort, kistaPort);
+        clearInvocations(scraperPort, ocrPort, notifyPort, kistaPort);
 
         service.retryFailedSteps();
 
-        verifyNoInteractions(scraperPort, ocrPort, sheetPort, notifyPort, kistaPort);
+        verifyNoInteractions(scraperPort, ocrPort, notifyPort, kistaPort);
     }
 
     // 실패 상태의 날짜 비교를 검증하려고 실행 중에 시각을 옮길 수 있는 시계

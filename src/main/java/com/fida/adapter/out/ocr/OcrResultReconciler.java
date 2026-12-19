@@ -49,7 +49,7 @@ final class OcrResultReconciler {
         if (currentCycleStart != null && raw.seasonStartCapital() != null
                 && currentCycleStart.compareTo(raw.seasonStartCapital()) == 0) {
             warn(warnings, "current_cycle_start가 season_start_capital과 동일함(" + currentCycleStart
-                    + ") — \"현사이클 시작\"/\"시즌 시작원금\" 혼동 파싱 가능성, 시트·KISTA 값 확인 필요");
+                    + ") — \"현사이클 시작\"/\"시즌 시작원금\" 혼동 파싱 가능성, KISTA 값 확인 필요");
         }
         // 운영 사례(2026-07-30): 이미지 숫자 자체를 오판독해 현사이클 시작이 실제보다 10배 가까이 크게 나온 사례 재발 감지
         checkCurrentCycleStartPlausibility(raw, warnings, currentCycleStart, holdings, avgPrice);
@@ -130,8 +130,8 @@ final class OcrResultReconciler {
             return cumulativeQty;
         }
         if (holdingQty == null && cumulativeQty == null) {
-            // 0으로 기록되면 시트·KISTA에선 실제 0과 구분되지 않는다 — 매도 주문이 있으면 검증에서 막히고, 없으면 경고로 알린다
-            warn(warnings, "보유 수량을 읽지 못함(holding_qty·cumulative_qty 모두 없음) — 0으로 기록, 시트·KISTA 보유 수량 확인 필요");
+            // 0으로 기록되면 알림·KISTA에선 실제 0과 구분되지 않는다 — 매도 주문이 있으면 검증에서 막히고, 없으면 경고로 알린다
+            warn(warnings, "보유 수량을 읽지 못함(holding_qty·cumulative_qty 모두 없음) — 0으로 기록, KISTA 보유 수량 확인 필요");
         }
         return isPositive(holdingQty) ? holdingQty : 0;
     }
@@ -185,7 +185,7 @@ final class OcrResultReconciler {
         if (ratio.compareTo(CURRENT_CYCLE_START_RATIO_MAX) > 0 || ratio.compareTo(CURRENT_CYCLE_START_RATIO_MIN) < 0) {
             String basisLabel = cashBalance != null ? "잔금+보유평가액 추정치" : "시즌 시작원금 기준(잔금 미확보)";
             warn(warnings, "OCR current_cycle_start 이상치 의심: current_cycle_start=" + currentCycleStart
-                    + ", " + basisLabel + "=" + expected + " (비율=" + ratio + ") — 이미지 오판독 가능성, 시트·KISTA 값 확인 필요");
+                    + ", " + basisLabel + "=" + expected + " (비율=" + ratio + ") — 이미지 오판독 가능성, KISTA 값 확인 필요");
         }
     }
 

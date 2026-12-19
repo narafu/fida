@@ -5,7 +5,6 @@ import com.fida.domain.exception.KistaException;
 import com.fida.domain.exception.OcrException;
 import com.fida.domain.exception.OcrValidationException;
 import com.fida.domain.exception.ScraperException;
-import com.fida.domain.exception.SheetException;
 import com.fida.domain.exception.StalePostException;
 import com.fida.domain.exception.NotifyException;
 import com.fida.domain.port.out.NotifyPort;
@@ -98,13 +97,6 @@ public class GlobalExceptionHandler {
     public ProblemDetail handleExternalNetworkError(RestClientException ex) {
         log.warn("외부 API 네트워크 오류: {}", ex.getMessage());
         return notifyAndRespond("HTTP external network", ex, HttpStatus.SERVICE_UNAVAILABLE, "External API Unavailable");
-    }
-
-    // 시트 기록 실패 — 503 + 텔레그램 알림
-    @ExceptionHandler(SheetException.class)
-    public ProblemDetail handleSheet(SheetException ex) {
-        log.warn("SheetException: {}", ex.getMessage(), ex);
-        return notifyAndRespond("HTTP sheet", ex, HttpStatus.SERVICE_UNAVAILABLE, "Sheet Unavailable");
     }
 
     // 텔레그램 자체 실패 — 알림 채널이 죽었을 수 있어 단독 실패면 재알림 없이 로그만

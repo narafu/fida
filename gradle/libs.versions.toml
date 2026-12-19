@@ -4,8 +4,6 @@ lombok                   = "1.18.48"
 spring-dependency-mgmt   = "1.1.7"
 archunit                 = "1.5.1"
 springdoc                = "3.3.0"
-google-api-client        = "2.9.4"
-google-apis-sheets       = "v4-rev20240514-2.0.0"
 
 [libraries]
 # Spring Boot Starters
@@ -13,10 +11,6 @@ spring-boot-starter-webmvc     = { module = "org.springframework.boot:spring-boo
 spring-boot-starter-restclient = { module = "org.springframework.boot:spring-boot-starter-restclient" }
 spring-boot-starter-actuator   = { module = "org.springframework.boot:spring-boot-starter-actuator" }
 spring-boot-starter-webmvc-test = { module = "org.springframework.boot:spring-boot-starter-webmvc-test" }
-
-# Google Sheets & Auth
-google-api-client              = { module = "com.google.api-client:google-api-client", version.ref = "google-api-client" }
-google-apis-sheets             = { module = "com.google.apis:google-api-services-sheets", version.ref = "google-apis-sheets" }
 
 # API Documentation
 springdoc-openapi-webmvc-ui    = { module = "org.springdoc:springdoc-openapi-starter-webmvc-ui", version.ref = "springdoc" }

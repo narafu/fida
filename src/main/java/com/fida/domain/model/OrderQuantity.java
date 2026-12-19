@@ -17,7 +17,7 @@ public sealed interface OrderQuantity {
         }
     }
 
-    // 주문 수량으로 쓸 수 없는 값 — 빈 칸이면 raw가 null, 숫자가 아니거나 0 이하면 원문을 시트·알림 표기용으로 보존
+    // 주문 수량으로 쓸 수 없는 값 — 빈 칸이면 raw가 null, 숫자가 아니거나 0 이하면 원문을 알림 표기용으로 보존
     record Invalid(String raw) implements OrderQuantity {
     }
 
@@ -38,7 +38,7 @@ public sealed interface OrderQuantity {
         return this instanceof All || this instanceof Shares;
     }
 
-    // 시트·로그 표기 원문 — 빈 칸이면 null
+    // 알림·로그 표기 원문 — 빈 칸이면 null
     default String text() {
         return switch (this) {
             case All() -> ALL_NOTATION;

@@ -159,12 +159,12 @@ class TelegramAdapterTest {
     }
 
     @Test
-    @DisplayName("notifyKistaAlreadyStored는 KISTA에 처음 값이 남아 시트와 다를 수 있다는 경고를 보낸다")
+    @DisplayName("notifyKistaAlreadyStored는 KISTA에 처음 값이 남아 이번 매매 알림 값과 다를 수 있다는 경고를 보낸다")
     void notifyKistaAlreadyStored_sends_warning_message() {
         mockServer.expect(requestTo(API_URL))
                 .andExpect(method(HttpMethod.POST))
                 .andExpect(content().string(containsString("KISTA 주문 중복 (409)")))
-                .andExpect(content().string(containsString("KISTA에는 처음 보낸 값이 남아 있고 시트와 다를 수 있습니다")))
+                .andExpect(content().string(containsString("KISTA에는 처음 보낸 값이 남아 있고 이번 매매 알림 값과 다를 수 있습니다")))
                 .andRespond(withSuccess("{\"ok\":true}", MediaType.APPLICATION_JSON));
 
         adapter.notifyKistaAlreadyStored(recordWith(new ParsedOrder(List.of(), List.of(), null, null, null, 0)));
@@ -186,17 +186,17 @@ class TelegramAdapterTest {
     }
 
     @Test
-    @DisplayName("notifyApplicationFailure는 suppressed 실패(예: 시트 실패 뒤의 KISTA 실패)도 함께 알린다")
+    @DisplayName("notifyApplicationFailure는 suppressed 실패(예: 매매 알림 실패 뒤의 KISTA 실패)도 함께 알린다")
     void notifyApplicationFailure_includes_suppressed_failures() {
         mockServer.expect(requestTo(API_URL))
                 .andExpect(method(HttpMethod.POST))
-                .andExpect(content().string(containsString("시트 기록 실패")))
+                .andExpect(content().string(containsString("매매 알림 실패")))
                 .andExpect(content().string(containsString("추가 실패: KISTA 전송 실패")))
                 .andRespond(withSuccess("{\"ok\":true}", MediaType.APPLICATION_JSON));
-        var sheetFailure = new RuntimeException("시트 기록 실패");
-        sheetFailure.addSuppressed(new RuntimeException("KISTA 전송 실패 tradeDate=2026-12-15: Read timed out"));
+        var notifyFailure = new RuntimeException("매매 알림 실패");
+        notifyFailure.addSuppressed(new RuntimeException("KISTA 전송 실패 tradeDate=2026-12-15: Read timed out"));
 
-        adapter.notifyApplicationFailure("FIDA scheduler", sheetFailure);
+        adapter.notifyApplicationFailure("FIDA scheduler", notifyFailure);
 
         mockServer.verify();
     }
@@ -260,19 +260,6 @@ class TelegramAdapterTest {
     }
 
     @Test
-    @DisplayName("시트 기록 경고 메시지를 전송한다")
-    void notifySheetWarning_sends_warning_message() {
-        mockServer.expect(requestTo(API_URL))
-                .andExpect(method(HttpMethod.POST))
-                .andExpect(content().string(containsString("시트 기록 경고")))
-                .andRespond(withSuccess("{\"ok\":true}", MediaType.APPLICATION_JSON));
-
-        adapter.notifySheetWarning("매수 4줄 중 3줄만 기록됨");
-
-        mockServer.verify();
-    }
-
-    @Test
     @DisplayName("전송 실패 시 예외 메시지에서 봇 토큰을 가리고 원인 체인을 남기지 않는다")
     void sendFailure_masks_bot_token() {
         mockServer.expect(requestTo(API_URL))
@@ -294,7 +281,6 @@ class TelegramAdapterTest {
         assertThatCode(() -> {
             adapter.notifyApplicationFailure("stage", new RuntimeException("x"));
             adapter.notifyOcrWarning("경고");
-            adapter.notifySheetWarning("경고");
         }).doesNotThrowAnyException();
     }
 }

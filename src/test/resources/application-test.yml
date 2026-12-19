@@ -2,12 +2,6 @@
 gemini:
   api-key: test-api-key
 
-google:
-  sheets:
-    spreadsheet-id: test-spreadsheet-id
-    service-account-json-path: /dev/null
-    sheet-name: Fanding
-
 telegram:
   bot-token: test-bot-token
   chat-id: test-chat-id

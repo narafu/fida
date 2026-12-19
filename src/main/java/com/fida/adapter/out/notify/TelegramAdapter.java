@@ -46,14 +46,14 @@ public class TelegramAdapter implements NotifyPort {
     public void notifyKistaAlreadyStored(TradingRecord record) {
         sendQuietly("⚠️ KISTA 주문 중복 (409)\n📅 " + record.date()
                 + "\n같은 날짜에 다른 내용의 주문이 이미 저장돼 있어 이번 값은 KISTA에 반영되지 않았습니다."
-                + "\nKISTA에는 처음 보낸 값이 남아 있고 시트와 다를 수 있습니다.");
+                + "\nKISTA에는 처음 보낸 값이 남아 있고 이번 매매 알림 값과 다를 수 있습니다.");
     }
 
     @Override
     public void notifyApplicationFailure(String stage, Exception cause) {
         var message = new StringBuilder("❌ FIDA 실행 실패\n단계: ").append(stage)
                 .append("\n사유: ").append(summarizeReason(cause));
-        // 한 실행에서 여러 단계가 실패하면 대표 예외 외 실패는 suppressed에 있다 — 시트 실패 뒤에 KISTA 실패가 가려지지 않도록 함께 알림
+        // 한 실행에서 여러 단계가 실패하면 대표 예외 외 실패는 suppressed에 있다 — 매매 알림 실패 뒤에 KISTA 실패가 가려지지 않도록 함께 알림
         if (cause != null) {
             for (Throwable suppressed : cause.getSuppressed()) {
                 message.append("\n추가 실패: ").append(summarizeReason(suppressed));
@@ -65,11 +65,6 @@ public class TelegramAdapter implements NotifyPort {
     @Override
     public void notifyOcrWarning(String warning) {
         sendQuietly("⚠️ OCR 검증 경고\n" + warning);
-    }
-
-    @Override
-    public void notifySheetWarning(String warning) {
-        sendQuietly("⚠️ 시트 기록 경고\n" + warning);
     }
 
     // 부가 알림은 best-effort — 실패는 (마스킹된) 경고 로그만 남기고 삼킴

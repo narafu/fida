@@ -36,7 +36,7 @@ domain/model/         ← 외부 의존성 0 (Spring 어노테이션 금지), re
 domain/port/in|out/   ← UseCase / 외부 연동 포트
 application/service/  ← UseCase 구현체 (@Service만 허용, adapter 직접 참조 금지)
 adapter/in/           ← schedule(FandingScheduler), web(FidaOrderController 등)
-adapter/out/          ← scraper, ocr, sheets, notify, kista, heartbeat (서로 직접 의존 금지 — 포트 경유)
+adapter/out/          ← scraper, ocr, notify, kista, heartbeat (서로 직접 의존 금지 — 포트 경유)
 config/              ← 인프라 빈 설정 (어댑터 전용 유틸은 그 어댑터 패키지에 둔다)
 playwright-server/    ← Node.js 사이드카 (Java로 이식 금지)
 ```
@@ -48,10 +48,10 @@ playwright-server/    ← Node.js 사이드카 (Java로 이식 금지)
 - 서버 포트 **7070** (KISTA가 8080 사용). Dockerfile `EXPOSE`, compose healthcheck도 7070
 - DB 없음 (JPA/DataSource 추가 금지), HTTP는 RestClient 전용 (RestTemplate·WebClient 금지 — RestTemplate은 Spring Framework 7.1에서 제거 예정). 빈은 `RestClientConfig`의 `restClient`(공용, read 120s)·`scraperRestClient`(스크래핑, read 180s)이고 필드명으로 골라 주입
 - 스케줄 화~토 07:00 KST (`cron = "0 0 7 * * TUE-SAT"`, 변경 금지). 정식 실행 경로는 OCI 상시 서버의 `FandingScheduler`
-- KISTA 전송 실패도 실행 실패다 — `KistaException`으로 전파해 07:20 재시도를 탄다 (삼키면 재시도가 돌지 않아 그날 주문이 빠진다, 2026-12 수정). OCR 결과 검증 실패(`OcrValidationException`)는 OCR 직후 시트·매매 알림·KISTA 전송을 모두 막고(일부만 반영된 상태를 남기지 않음), KISTA 실패와 구분하되 똑같이 재시도를 탄다
+- KISTA 전송 실패도 실행 실패다 — `KistaException`으로 전파해 07:20 재시도를 탄다 (삼키면 재시도가 돌지 않아 그날 주문이 빠진다, 2026-12 수정). OCR 결과 검증 실패(`OcrValidationException`)는 OCR 직후 매매 알림·KISTA 전송을 모두 막고(일부만 반영된 상태를 남기지 않음), KISTA 실패와 구분하되 똑같이 재시도를 탄다
 - 실패 알림은 호출 최상위 한 곳에서만 보낸다: 스케줄 실행은 `FandingScheduler`, 수동 트리거는 `GlobalExceptionHandler`. 서비스·어댑터에 단계별 실패 알림을 추가하지 않는다
 - Gemini 모델 `gemini-3.8-flash` (2026-12-13 보관 이미지 21건 재생 비교로 선택, `fable-review/findings/06`). 바꾸려면 같은 재생 비교를 다시 돌린 뒤
-- Google Sheets 셀 범위 고정: `A1, C2:D4, C5:D7, A8, C8, D8`. **A8 = "현사이클 시작"**(`current_cycle_start`) — "잔금"과 혼동 금지
+- Google Sheets 기록은 2026-12-19에 없앴다(사용자 결정). 기록은 텔레그램 매매 알림과 KISTA 두 곳이다. `current_cycle_start`는 "현사이클 시작"이다 — "잔금"과 혼동 금지
 - Spring Boot 4.2 + springdoc 3.x 조합 유지 — springdoc 메이저는 Boot 메이저와 맞춘다(2.x는 Boot 3 전용). Jackson 3(`tools.jackson`), 직접 만드는 매퍼는 `JsonMapper.builderWithJackson2Defaults()`로 기존 파싱 동작 유지
 - Lombok `@Value` 설정 필드는 **non-final** — `final`+`@Value`는 CI에서 `No qualifying bean of type 'String'`. 테스트에서는 `ReflectionTestUtils.setField`로 값 주입
 - HTTP 어댑터 테스트는 RestClient를 Mockito로 스텁하지 않고 `MockRestServiceServer.bindTo(RestClient.builder())`로 실제 요청(URL·헤더·JSON)과 응답·오류 상태를 검증

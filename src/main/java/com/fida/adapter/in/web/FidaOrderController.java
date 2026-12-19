@@ -19,11 +19,11 @@ public class FidaOrderController {
 
     private final ProcessTradingRecordUseCase useCase;
 
-    // 스크래핑 → OCR → 시트 기록 → 텔레그램 알림 → KISTA 주문 전송 파이프라인 트리거
+    // 스크래핑 → OCR → 텔레그램 알림 → KISTA 주문 전송 파이프라인 트리거
     @Operation(
             summary = "매매 실행 트리거 [로컬/Docker Compose 전용]",
             description = """
-                    스크래핑 → OCR → 시트 기록 → 텔레그램 알림 → KISTA 주문 전송 파이프라인 실행.
+                    스크래핑 → OCR → 텔레그램 알림 → KISTA 주문 전송 파이프라인 실행.
 
                     ⚠️ 로컬/Docker Compose 환경 전용: fanding.kr SPA 로그인·스크래핑을 위해 \
                     playwright-server 사이드카가 반드시 실행 중이어야 합니다. \

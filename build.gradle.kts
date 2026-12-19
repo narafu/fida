@@ -29,10 +29,6 @@ dependencies {
     implementation(libs.spring.boot.starter.restclient)
     implementation(libs.spring.boot.starter.actuator)
 
-    // Google Sheets & Auth
-    implementation(libs.google.api.client)
-    implementation(libs.google.apis.sheets)
-
     // API Documentation
     implementation(libs.springdoc.openapi.webmvc.ui)
 
