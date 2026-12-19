@@ -1,4 +1,4 @@
-package com.fida.common;
+package com.fida.adapter.out.ocr;
 
 import tools.jackson.databind.json.JsonMapper;
 import tools.jackson.databind.annotation.JsonDeserialize;

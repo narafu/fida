@@ -1,7 +1,7 @@
 package com.fida.adapter.out.notify;
 
-import com.fida.domain.exception.ScraperException;
 import com.fida.domain.exception.NotifyException;
+import com.fida.domain.exception.ScraperException;
 import com.fida.domain.model.OrderItem;
 import com.fida.domain.model.ParsedOrder;
 import com.fida.domain.model.ScrapedPost;

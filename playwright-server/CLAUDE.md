@@ -8,6 +8,7 @@ Node.js 사이드카 — Java로 이식 금지.
 npm ci && npx puppeteer browsers install chrome   # 의존성 + 고정 Chrome for Testing(~/.cache/puppeteer). Node 26 동봉 npm 11.21은 allowScripts에 없는 puppeteer postinstall을 돌리지 않아 직접 받는다
 node scrape-server.js   # HTTP 서버 기동 (포트 3000)
 node scrape-fanding.js  # 스크래퍼 직접 실행 (디버그용)
+npm test                # 순수 함수 단위 테스트(test/, node --test) — 브라우저·npm ci 불필요, CI·배포 verify에서도 돈다
 ```
 
 ## API

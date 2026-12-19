@@ -21,6 +21,15 @@ jobs:
       # 컴파일 + 전체 테스트(JUnit 5 병렬) + ArchUnit 아키텍처 검증 + JAR
       - run: ./gradlew build
 
+      # 사이드카 순수 함수 단위 테스트 — 브라우저·npm ci 없이 node 내장 테스트 러너로 돈다
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: '26'
+
+      - name: playwright-server 단위 테스트
+        working-directory: playwright-server
+        run: npm test
+
       - name: 테스트 리포트 업로드 (실패 시 확인용)
         if: failure()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2

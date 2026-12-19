@@ -36,8 +36,8 @@ domain/model/         ← 외부 의존성 0 (Spring 어노테이션 금지), re
 domain/port/in|out/   ← UseCase / 외부 연동 포트
 application/service/  ← UseCase 구현체 (@Service만 허용, adapter 직접 참조 금지)
 adapter/in/           ← schedule(FandingScheduler), web(FidaOrderController 등)
-adapter/out/          ← scraper, ocr, sheets, notify, kista, heartbeat
-common/, config/      ← 유틸리티, 인프라 빈 설정
+adapter/out/          ← scraper, ocr, sheets, notify, kista, heartbeat (서로 직접 의존 금지 — 포트 경유)
+config/              ← 인프라 빈 설정 (어댑터 전용 유틸은 그 어댑터 패키지에 둔다)
 playwright-server/    ← Node.js 사이드카 (Java로 이식 금지)
 ```
 

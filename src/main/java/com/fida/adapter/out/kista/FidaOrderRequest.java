@@ -19,7 +19,7 @@ record FidaOrderRequest(
         int holdings,
         List<KistaOrder> orders
 ) {
-    public static FidaOrderRequest of(TradingRecord record, String ticker) {
+    public static FidaOrderRequest of(TradingRecord record) {
         var parsedOrder = record.order();
 
         List<KistaOrder> orders = Stream.concat(
@@ -29,7 +29,7 @@ record FidaOrderRequest(
 
         return new FidaOrderRequest(
                 record.date(),
-                ticker,
+                TradingRecord.TICKER,
                 parsedOrder.currentCycleStart(),
                 Objects.requireNonNullElse(parsedOrder.currentCycleRealizedPnl(), BigDecimal.ZERO),
                 parsedOrder.avgPrice(),

@@ -41,6 +41,15 @@ jobs:
 
       - run: bash gradlew test
 
+      # 사이드카 순수 함수 단위 테스트 — 브라우저·npm ci 없이 node 내장 테스트 러너로 돈다
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: '26'
+
+      - name: playwright-server 단위 테스트
+        working-directory: playwright-server
+        run: npm test
+
   build:
     name: Build & Push Images
     runs-on: ubuntu-latest

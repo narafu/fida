@@ -6,7 +6,6 @@ import tools.jackson.core.JacksonException;
 import tools.jackson.core.TokenStreamLocation;
 import tools.jackson.databind.annotation.JsonDeserialize;
 import tools.jackson.databind.json.JsonMapper;
-import com.fida.common.CommaBigDecimalDeserializer;
 import com.fida.domain.exception.OcrException;
 import lombok.extern.slf4j.Slf4j;
 

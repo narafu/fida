@@ -118,4 +118,4 @@ function verify(label, png, meta, log) {
   }
 }
 
-module.exports = { trackImageResponses, readOriginalImages };
+module.exports = { trackImageResponses, readOriginalImages, verify, withoutHash }; // verify·withoutHash는 단위 테스트용

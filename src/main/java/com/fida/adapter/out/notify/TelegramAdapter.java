@@ -39,7 +39,7 @@ public class TelegramAdapter implements NotifyPort {
         var order = record.order();
         int totalOrders = order.buyOrders().size() + order.sellOrders().size();
         String idStr = savedId != null ? savedId.toString().substring(0, 8) + "..." : "-";
-        sendQuietly("✅ KISTA 저장 완료\n📅 " + record.date() + "\n🆔 " + idStr + "\n🎫 SOXL " + totalOrders + "건");
+        sendQuietly("✅ KISTA 저장 완료\n📅 " + record.date() + "\n🆔 " + idStr + "\n🎫 " + TradingRecord.TICKER + " " + totalOrders + "건");
     }
 
     @Override
