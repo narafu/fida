@@ -30,15 +30,16 @@ public class FandingScheduler {
     @Scheduled(cron = "0 0 7 * * TUE-SAT", zone = "Asia/Seoul")
     public void run() {
         var startedAt = Instant.now(); // 재시도 시각을 실패 시점이 아닌 기동 시점 기준으로 고정
-        if (!execute("FIDA scheduler")) {
-            // 시트·KISTA 모두 멱등이라 재실행 안전 — 재시도는 1회만, 재시도 실패 시 알림만 남김
-            taskScheduler.schedule(() -> execute("FIDA scheduler 재시도"), startedAt.plus(RETRY_DELAY));
+        if (!execute("FIDA scheduler", useCase::process)) {
+            // 재시도는 실패한 단계만 1회 — 재시도 실패 시 알림만 남김
+            taskScheduler.schedule(() -> execute("FIDA scheduler 재시도", useCase::retryFailedSteps),
+                    startedAt.plus(RETRY_DELAY));
         }
     }
 
-    private boolean execute(String source) {
+    private boolean execute(String source, Runnable action) {
         try {
-            useCase.process();
+            action.run();
         } catch (Exception e) {
             log.error("{} 실행 실패", source, e);
             notifyPort.notifyApplicationFailure(source, e);

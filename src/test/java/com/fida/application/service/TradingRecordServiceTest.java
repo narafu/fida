@@ -1,7 +1,9 @@
 package com.fida.application.service;
 
 import com.fida.domain.exception.KistaException;
+import com.fida.domain.exception.OcrException;
 import com.fida.domain.exception.OcrValidationException;
+import com.fida.domain.exception.ScraperException;
 import com.fida.domain.exception.StalePostException;
 import com.fida.domain.model.KistaSendResult;
 import com.fida.domain.model.OrderItem;
@@ -22,11 +24,13 @@ import org.mockito.junit.jupiter.MockitoExtension;
 
 import java.math.BigDecimal;
 import java.time.Clock;
+import java.time.Instant;
 import java.time.LocalDate;
 import java.time.ZoneId;
 import java.time.ZonedDateTime;
 import java.util.List;
 import java.util.UUID;
+import java.util.concurrent.atomic.AtomicReference;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
@@ -320,5 +324,188 @@ class TradingRecordServiceTest {
         service(RUN_DAY).process();
 
         verify(ocrPort).analyze(samplePost.images());
+    }
+
+    // ── 07:20 재시도: 실패한 단계만 ──
+
+    @Test
+    @DisplayName("KISTA만 실패한 뒤 재시도하면 스크래핑·OCR·시트·매매 알림 없이 KISTA 전송만 다시 한다")
+    void retry_resends_only_kista_after_kista_failure() {
+        when(scraperPort.scrape()).thenReturn(samplePost);
+        when(ocrPort.analyze(any())).thenReturn(sampleOrder);
+        when(kistaPort.sendOrders(any()))
+                .thenThrow(new RuntimeException("Read timed out"))
+                .thenReturn(new KistaSendResult.Saved(sampleKistaId));
+        var service = service(RUN_DAY);
+        assertThatThrownBy(service::process).isInstanceOf(KistaException.class);
+
+        service.retryFailedSteps();
+
+        verify(scraperPort, times(1)).scrape();
+        verify(ocrPort, times(1)).analyze(any());
+        verify(sheetPort, times(1)).update(any());
+        verify(notifyPort, times(1)).notify(any());
+        verify(kistaPort, times(2)).sendOrders(any());
+        verify(notifyPort).notifyKistaSuccess(any(), eq(sampleKistaId));
+    }
+
+    @Test
+    @DisplayName("시트만 실패한 뒤 재시도하면 같은 기록으로 시트만 다시 쓰고 KISTA는 다시 보내지 않는다")
+    void retry_rewrites_only_sheet_after_sheet_failure() {
+        when(scraperPort.scrape()).thenReturn(samplePost);
+        when(ocrPort.analyze(any())).thenReturn(sampleOrder);
+        when(kistaPort.sendOrders(any())).thenReturn(new KistaSendResult.Saved(sampleKistaId));
+        doThrow(new RuntimeException("시트 실패")).doNothing().when(sheetPort).update(any());
+        var service = service(RUN_DAY);
+        assertThatThrownBy(service::process).hasMessage("시트 실패");
+
+        service.retryFailedSteps();
+
+        var records = ArgumentCaptor.forClass(TradingRecord.class);
+        verify(sheetPort, times(2)).update(records.capture());
+        assertThat(records.getAllValues().get(1)).isSameAs(records.getAllValues().get(0));
+        verify(kistaPort, times(1)).sendOrders(any());
+        verify(notifyPort, times(1)).notify(any());
+        verify(notifyPort, never()).notifyKistaAlreadyStored(any());
+    }
+
+    @Test
+    @DisplayName("재시도에서도 실패하면 그 단계의 예외를 다시 던지고, 성공한 단계는 반복하지 않는다")
+    void retry_rethrows_when_failed_step_fails_again() {
+        when(scraperPort.scrape()).thenReturn(samplePost);
+        when(ocrPort.analyze(any())).thenReturn(sampleOrder);
+        doThrow(new RuntimeException("시트 실패")).when(sheetPort).update(any());
+        doThrow(new RuntimeException("텔레그램 실패")).doNothing().when(notifyPort).notify(any());
+        when(kistaPort.sendOrders(any())).thenReturn(new KistaSendResult.Saved(sampleKistaId));
+        var service = service(RUN_DAY);
+        assertThatThrownBy(service::process).hasMessage("시트 실패");
+
+        assertThatThrownBy(service::retryFailedSteps).hasMessage("시트 실패");
+
+        verify(sheetPort, times(2)).update(any());
+        verify(notifyPort, times(2)).notify(any());
+        verify(kistaPort, times(1)).sendOrders(any());
+    }
+
+    @Test
+    @DisplayName("OCR 단계에서 실패했으면 재시도는 스크래핑부터 전체를 다시 실행한다")
+    void retry_runs_full_pipeline_when_failure_was_before_steps() {
+        when(scraperPort.scrape()).thenReturn(samplePost);
+        when(ocrPort.analyze(any()))
+                .thenThrow(new OcrException("Gemini 응답 없음"))
+                .thenReturn(sampleOrder);
+        when(kistaPort.sendOrders(any())).thenReturn(new KistaSendResult.Saved(sampleKistaId));
+        var service = service(RUN_DAY);
+        assertThatThrownBy(service::process).isInstanceOf(OcrException.class);
+
+        service.retryFailedSteps();
+
+        verify(scraperPort, times(2)).scrape();
+        verify(ocrPort, times(2)).analyze(any());
+        verify(sheetPort, times(1)).update(any());
+        verify(kistaPort, times(1)).sendOrders(any());
+    }
+
+    @Test
+    @DisplayName("실패 상태가 다른 날 것이면 재시도는 그 기록을 쓰지 않고 전체를 다시 실행한다")
+    void retry_ignores_failed_run_from_another_day() {
+        var clock = new MovableClock(RUN_DAY.instant());
+        when(scraperPort.scrape()).thenReturn(samplePost);
+        when(ocrPort.analyze(any())).thenReturn(sampleOrder);
+        when(kistaPort.sendOrders(any())).thenThrow(new RuntimeException("Read timed out"));
+        var service = service(clock);
+        assertThatThrownBy(service::process).isInstanceOf(KistaException.class);
+        clock.set(clockAt(2024, 1, 16).instant());
+
+        // 다음 날 전체 실행 → 같은 글(1/15)은 지난 글이라 OCR 전에 실패
+        assertThatThrownBy(service::retryFailedSteps).isInstanceOf(StalePostException.class);
+
+        verify(scraperPort, times(2)).scrape();
+        verify(kistaPort, times(1)).sendOrders(any());
+    }
+
+    @Test
+    @DisplayName("07:00 실패 뒤 수동 실행이 성공했으면 재시도는 아무 포트도 호출하지 않는다")
+    void retry_does_nothing_when_manual_run_already_recovered() {
+        when(scraperPort.scrape())
+                .thenThrow(new ScraperException("스크래핑 실패"))
+                .thenReturn(samplePost);
+        when(ocrPort.analyze(any())).thenReturn(sampleOrder);
+        when(kistaPort.sendOrders(any())).thenReturn(new KistaSendResult.Saved(sampleKistaId));
+        var service = service(RUN_DAY);
+        assertThatThrownBy(service::process).isInstanceOf(ScraperException.class);
+        service.process();
+        clearInvocations(scraperPort, ocrPort, sheetPort, notifyPort, kistaPort);
+
+        service.retryFailedSteps();
+
+        verifyNoInteractions(scraperPort, ocrPort, sheetPort, notifyPort, kistaPort);
+    }
+
+    @Test
+    @DisplayName("성공 뒤 다시 실행한 process()가 스크래핑에서 실패했으면 재시도는 전체를 다시 실행한다")
+    void retry_runs_full_pipeline_when_later_process_failed_before_steps() {
+        when(scraperPort.scrape())
+                .thenReturn(samplePost)
+                .thenThrow(new ScraperException("스크래핑 실패"))
+                .thenReturn(samplePost);
+        when(ocrPort.analyze(any())).thenReturn(sampleOrder);
+        when(kistaPort.sendOrders(any())).thenReturn(new KistaSendResult.Saved(sampleKistaId));
+        var service = service(RUN_DAY);
+        service.process();
+        assertThatThrownBy(service::process).isInstanceOf(ScraperException.class);
+
+        service.retryFailedSteps();
+
+        verify(scraperPort, times(3)).scrape();
+        verify(ocrPort, times(2)).analyze(any());
+        verify(sheetPort, times(2)).update(any());
+        verify(kistaPort, times(2)).sendOrders(any());
+    }
+
+    @Test
+    @DisplayName("실패한 단계만 다시 돌린 재시도가 성공한 뒤에는 다음 재시도가 아무것도 하지 않는다")
+    void retry_after_successful_partial_retry_does_nothing() {
+        when(scraperPort.scrape()).thenReturn(samplePost);
+        when(ocrPort.analyze(any())).thenReturn(sampleOrder);
+        when(kistaPort.sendOrders(any()))
+                .thenThrow(new RuntimeException("Read timed out"))
+                .thenReturn(new KistaSendResult.Saved(sampleKistaId));
+        var service = service(RUN_DAY);
+        assertThatThrownBy(service::process).isInstanceOf(KistaException.class);
+        service.retryFailedSteps();
+        clearInvocations(scraperPort, ocrPort, sheetPort, notifyPort, kistaPort);
+
+        service.retryFailedSteps();
+
+        verifyNoInteractions(scraperPort, ocrPort, sheetPort, notifyPort, kistaPort);
+    }
+
+    // 실패 상태의 날짜 비교를 검증하려고 실행 중에 시각을 옮길 수 있는 시계
+    private static final class MovableClock extends Clock {
+        private final AtomicReference<Instant> now;
+
+        MovableClock(Instant start) {
+            this.now = new AtomicReference<>(start);
+        }
+
+        void set(Instant instant) {
+            now.set(instant);
+        }
+
+        @Override
+        public ZoneId getZone() {
+            return ZoneId.of("Asia/Seoul");
+        }
+
+        @Override
+        public Clock withZone(ZoneId zone) {
+            throw new UnsupportedOperationException();
+        }
+
+        @Override
+        public Instant instant() {
+            return now.get();
+        }
     }
 }

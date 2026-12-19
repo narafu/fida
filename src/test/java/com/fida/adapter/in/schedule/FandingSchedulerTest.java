@@ -28,13 +28,12 @@ class FandingSchedulerTest {
     @Test
     @DisplayName("run()은 ProcessTradingRecordUseCase.process()를 위임 호출한다")
     void run_delegates_to_use_case() {
-        boolean[] called = {false};
-        ProcessTradingRecordUseCase stub = () -> called[0] = true;
-        FandingScheduler scheduler = new FandingScheduler(stub, mock(NotifyPort.class), mock(HeartbeatPort.class), mock(TaskScheduler.class));
+        ProcessTradingRecordUseCase useCase = mock(ProcessTradingRecordUseCase.class);
+        FandingScheduler scheduler = new FandingScheduler(useCase, mock(NotifyPort.class), mock(HeartbeatPort.class), mock(TaskScheduler.class));
 
         scheduler.run();
 
-        assertThat(called[0]).isTrue();
+        verify(useCase).process();
     }
 
     @Test
@@ -82,12 +81,12 @@ class FandingSchedulerTest {
     }
 
     @Test
-    @DisplayName("재시도가 성공하면 process()가 총 2회 호출되고 heartbeat는 1회 핑한다")
+    @DisplayName("재시도는 retryFailedSteps()로 실패한 단계만 다시 실행하고, 성공하면 heartbeat를 1회 핑한다")
     void retry_success_pings_heartbeat_once() {
         ProcessTradingRecordUseCase useCase = mock(ProcessTradingRecordUseCase.class);
         HeartbeatPort heartbeatPort = mock(HeartbeatPort.class);
         TaskScheduler taskScheduler = mock(TaskScheduler.class);
-        doThrow(new RuntimeException("실패")).doNothing().when(useCase).process();
+        doThrow(new RuntimeException("실패")).when(useCase).process();
         FandingScheduler scheduler = new FandingScheduler(useCase, mock(NotifyPort.class), heartbeatPort, taskScheduler);
         scheduler.run();
         var runnableCaptor = ArgumentCaptor.forClass(Runnable.class);
@@ -95,7 +94,8 @@ class FandingSchedulerTest {
 
         runnableCaptor.getValue().run();
 
-        verify(useCase, times(2)).process();
+        verify(useCase, times(1)).process();
+        verify(useCase, times(1)).retryFailedSteps();
         verify(heartbeatPort, times(1)).ping();
     }
 
@@ -107,6 +107,7 @@ class FandingSchedulerTest {
         TaskScheduler taskScheduler = mock(TaskScheduler.class);
         RuntimeException cause = new RuntimeException("계속 실패");
         doThrow(cause).when(useCase).process();
+        doThrow(cause).when(useCase).retryFailedSteps();
         FandingScheduler scheduler = new FandingScheduler(useCase, notifyPort, mock(HeartbeatPort.class), taskScheduler);
         scheduler.run();
         var runnableCaptor = ArgumentCaptor.forClass(Runnable.class);

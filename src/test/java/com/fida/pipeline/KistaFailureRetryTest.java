@@ -117,19 +117,40 @@ class KistaFailureRetryTest {
     }
 
     @Test
-    @DisplayName("07:00에 KISTA는 성공하고 시트만 실패한 뒤 07:20 재시도가 409를 받으면 경고만 보내고 실행은 성공한다")
-    void retry_after_sheet_only_failure_treats_conflict_as_warning() {
-        doThrow(new RuntimeException("시트 실패")).doNothing().when(sheet).update(any());
+    @DisplayName("07:20 재시도는 실패한 KISTA 전송만 다시 하고 스크래핑·OCR·시트·매매 알림은 반복하지 않는다")
+    void retry_after_kista_failure_repeats_only_kista() {
         when(kista.sendOrders(any()))
-                .thenReturn(new KistaSendResult.Saved(UUID.fromString("550e8400-e29b-41d4-a716-446655440000")))
-                .thenReturn(new KistaSendResult.AlreadyStored());
+                .thenThrow(new RuntimeException("Read timed out"))
+                .thenReturn(new KistaSendResult.Saved(UUID.fromString("550e8400-e29b-41d4-a716-446655440000")));
         scheduler.run();
         var retry = ArgumentCaptor.forClass(Runnable.class);
         verify(taskScheduler).schedule(retry.capture(), any(Instant.class));
 
         retry.getValue().run();
 
-        verify(notify).notifyKistaAlreadyStored(any());
+        verify(scraper, times(1)).scrape();
+        verify(ocr, times(1)).analyze(any());
+        verify(sheet, times(1)).update(any());
+        verify(notify, times(1)).notify(any());
+        verify(kista, times(2)).sendOrders(any());
+    }
+
+    @Test
+    @DisplayName("07:00에 시트만 실패하면 07:20 재시도는 시트만 다시 쓰고 KISTA를 다시 보내지 않는다")
+    void retry_after_sheet_only_failure_rewrites_only_sheet() {
+        doThrow(new RuntimeException("시트 실패")).doNothing().when(sheet).update(any());
+        when(kista.sendOrders(any()))
+                .thenReturn(new KistaSendResult.Saved(UUID.fromString("550e8400-e29b-41d4-a716-446655440000")));
+        scheduler.run();
+        var retry = ArgumentCaptor.forClass(Runnable.class);
+        verify(taskScheduler).schedule(retry.capture(), any(Instant.class));
+
+        retry.getValue().run();
+
+        verify(sheet, times(2)).update(any());
+        verify(kista, times(1)).sendOrders(any());
+        verify(notify, times(1)).notify(any());
+        verify(notify, never()).notifyKistaAlreadyStored(any());
         verify(notify, never()).notifyApplicationFailure(eq("FIDA scheduler 재시도"), any());
         verify(heartbeat, times(1)).ping();
     }
