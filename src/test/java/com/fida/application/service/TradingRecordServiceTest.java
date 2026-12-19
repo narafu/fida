@@ -3,6 +3,7 @@ package com.fida.application.service;
 import com.fida.domain.exception.KistaException;
 import com.fida.domain.exception.OcrException;
 import com.fida.domain.exception.OcrValidationException;
+import com.fida.domain.exception.ScraperException;
 import com.fida.domain.exception.StalePostException;
 import com.fida.domain.model.KistaSendResult;
 import com.fida.domain.model.OrderItem;
@@ -421,6 +422,63 @@ class TradingRecordServiceTest {
 
         verify(scraperPort, times(2)).scrape();
         verify(kistaPort, times(1)).sendOrders(any());
+    }
+
+    @Test
+    @DisplayName("07:00 실패 뒤 수동 실행이 성공했으면 재시도는 아무 포트도 호출하지 않는다")
+    void retry_does_nothing_when_manual_run_already_recovered() {
+        when(scraperPort.scrape())
+                .thenThrow(new ScraperException("스크래핑 실패"))
+                .thenReturn(samplePost);
+        when(ocrPort.analyze(any())).thenReturn(sampleOrder);
+        when(kistaPort.sendOrders(any())).thenReturn(new KistaSendResult.Saved(sampleKistaId));
+        var service = service(RUN_DAY);
+        assertThatThrownBy(service::process).isInstanceOf(ScraperException.class);
+        service.process();
+        clearInvocations(scraperPort, ocrPort, sheetPort, notifyPort, kistaPort);
+
+        service.retryFailedSteps();
+
+        verifyNoInteractions(scraperPort, ocrPort, sheetPort, notifyPort, kistaPort);
+    }
+
+    @Test
+    @DisplayName("성공 뒤 다시 실행한 process()가 스크래핑에서 실패했으면 재시도는 전체를 다시 실행한다")
+    void retry_runs_full_pipeline_when_later_process_failed_before_steps() {
+        when(scraperPort.scrape())
+                .thenReturn(samplePost)
+                .thenThrow(new ScraperException("스크래핑 실패"))
+                .thenReturn(samplePost);
+        when(ocrPort.analyze(any())).thenReturn(sampleOrder);
+        when(kistaPort.sendOrders(any())).thenReturn(new KistaSendResult.Saved(sampleKistaId));
+        var service = service(RUN_DAY);
+        service.process();
+        assertThatThrownBy(service::process).isInstanceOf(ScraperException.class);
+
+        service.retryFailedSteps();
+
+        verify(scraperPort, times(3)).scrape();
+        verify(ocrPort, times(2)).analyze(any());
+        verify(sheetPort, times(2)).update(any());
+        verify(kistaPort, times(2)).sendOrders(any());
+    }
+
+    @Test
+    @DisplayName("실패한 단계만 다시 돌린 재시도가 성공한 뒤에는 다음 재시도가 아무것도 하지 않는다")
+    void retry_after_successful_partial_retry_does_nothing() {
+        when(scraperPort.scrape()).thenReturn(samplePost);
+        when(ocrPort.analyze(any())).thenReturn(sampleOrder);
+        when(kistaPort.sendOrders(any()))
+                .thenThrow(new RuntimeException("Read timed out"))
+                .thenReturn(new KistaSendResult.Saved(sampleKistaId));
+        var service = service(RUN_DAY);
+        assertThatThrownBy(service::process).isInstanceOf(KistaException.class);
+        service.retryFailedSteps();
+        clearInvocations(scraperPort, ocrPort, sheetPort, notifyPort, kistaPort);
+
+        service.retryFailedSteps();
+
+        verifyNoInteractions(scraperPort, ocrPort, sheetPort, notifyPort, kistaPort);
     }
 
     // 실패 상태의 날짜 비교를 검증하려고 실행 중에 시각을 옮길 수 있는 시계

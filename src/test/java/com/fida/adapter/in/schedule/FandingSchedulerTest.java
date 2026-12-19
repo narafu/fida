@@ -28,13 +28,12 @@ class FandingSchedulerTest {
     @Test
     @DisplayName("run()은 ProcessTradingRecordUseCase.process()를 위임 호출한다")
     void run_delegates_to_use_case() {
-        boolean[] called = {false};
-        ProcessTradingRecordUseCase stub = () -> called[0] = true;
-        FandingScheduler scheduler = new FandingScheduler(stub, mock(NotifyPort.class), mock(HeartbeatPort.class), mock(TaskScheduler.class));
+        ProcessTradingRecordUseCase useCase = mock(ProcessTradingRecordUseCase.class);
+        FandingScheduler scheduler = new FandingScheduler(useCase, mock(NotifyPort.class), mock(HeartbeatPort.class), mock(TaskScheduler.class));
 
         scheduler.run();
 
-        assertThat(called[0]).isTrue();
+        verify(useCase).process();
     }
 
     @Test

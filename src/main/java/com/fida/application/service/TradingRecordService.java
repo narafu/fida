@@ -32,8 +32,9 @@ public class TradingRecordService implements ProcessTradingRecordUseCase {
     private final KistaPort kista;
     private final Clock clock; // 실행일(KST) 판단 기준 — ClockConfig
 
-    // OCR까지 끝나고 뒤 단계 일부만 실패한 마지막 실행 — 07:20 재시도가 스크래핑·OCR·성공한 단계를 반복하지 않도록 보관
-    private final AtomicReference<FailedRun> lastFailedRun = new AtomicReference<>();
+    // OCR 검증을 통과한 마지막 실행의 결과 — 07:20 재시도가 이미 복구된 날을 건너뛰고 실패한 단계만 다시 돌리도록 보관
+    // null = 상태 없음(OCR 검증 통과 전 실패 포함) → 재시도는 전체 실행
+    private final AtomicReference<RunState> lastRun = new AtomicReference<>();
 
     // OCR 검증 뒤에 도는 단계 (선언 순서 = 실행 순서)
     private enum Step {
@@ -46,7 +47,15 @@ public class TradingRecordService implements ProcessTradingRecordUseCase {
         }
     }
 
-    private record FailedRun(LocalDate runDate, TradingRecord record, Set<Step> failedSteps) {
+    // 마지막 실행 결과 — 성공했거나, OCR 검증 뒤 일부 단계만 실패했거나
+    private sealed interface RunState {
+        LocalDate runDate();
+    }
+
+    private record Succeeded(LocalDate runDate) implements RunState {
+    }
+
+    private record PartiallyFailed(LocalDate runDate, TradingRecord record, Set<Step> failedSteps) implements RunState {
     }
 
     public TradingRecordService(ScraperPort scraper, OcrPort ocr, @Lazy SheetPort sheet,
@@ -61,7 +70,7 @@ public class TradingRecordService implements ProcessTradingRecordUseCase {
 
     @Override
     public void process() {
-        lastFailedRun.set(null); // 새 전체 실행은 이전 실패 상태를 버린다
+        lastRun.set(null); // 새 전체 실행은 이전 성공·실패 상태를 모두 버린다 — 수동 트리거도 항상 전체 실행
         long startedAt = System.currentTimeMillis();
         var post = scraper.scrape();
         post.requireNotOlderThan(LocalDate.now(clock)); // 지난 글이면 OCR 전에 실패 → 07:20 재시도
@@ -70,18 +79,21 @@ public class TradingRecordService implements ProcessTradingRecordUseCase {
         log.info("파이프라인 완료 ({}ms)", System.currentTimeMillis() - startedAt);
     }
 
-    // 같은 날 실패한 단계만 다시 실행 — 시트 중복 기록·매매 알림 중복·KISTA 재전송(409)을 막는다
-    // 실패 상태가 없거나(스크래핑·OCR·검증 단계 실패) 다른 날 것이면 전체를 다시 실행한다
+    // 07:20 재시도 — 매매 알림 중복, Gemini 재호출, OCR 재판독으로 값이 달라져 시트와 KISTA가 어긋나는 것을 막는다
+    // 같은 날 마지막 실행이 성공했으면 건너뛰고, 일부 단계만 실패했으면 그 단계만, 그 외(상태 없음·다른 날)에는 전체를 다시 실행한다
     @Override
     public void retryFailedSteps() {
-        var failed = lastFailedRun.getAndSet(null);
-        if (failed == null || !failed.runDate().equals(LocalDate.now(clock))) {
-            process();
-            return;
+        var today = LocalDate.now(clock);
+        switch (lastRun.get()) {
+            case Succeeded(var runDate) when runDate.equals(today) ->
+                    log.info("재시도 건너뜀: 오늘({}) 마지막 실행이 이미 성공함", today);
+            case PartiallyFailed(var runDate, var record, var failedSteps) when runDate.equals(today) -> {
+                log.info("재시도: 실패한 단계만 다시 실행 {} tradeDate={}", failedSteps, record.date());
+                runSteps(record, failedSteps);
+                log.info("재시도 완료");
+            }
+            case null, default -> process();
         }
-        log.info("재시도: 실패한 단계만 다시 실행 {} tradeDate={}", failed.failedSteps(), failed.record().date());
-        runSteps(failed.record(), failed.failedSteps());
-        log.info("재시도 완료");
     }
 
     // OCR → Sheet → Telegram → Kista 공통 파이프라인
@@ -107,9 +119,13 @@ public class TradingRecordService implements ProcessTradingRecordUseCase {
                 failures.put(step, e);
             }
         }
-        if (failures.isEmpty()) return;
+        var today = LocalDate.now(clock);
+        if (failures.isEmpty()) {
+            lastRun.set(new Succeeded(today));
+            return;
+        }
 
-        lastFailedRun.set(new FailedRun(LocalDate.now(clock), record, EnumSet.copyOf(failures.keySet())));
+        lastRun.set(new PartiallyFailed(today, record, EnumSet.copyOf(failures.keySet())));
         var errors = failures.values().iterator();
         var first = errors.next();
         errors.forEachRemaining(first::addSuppressed);
