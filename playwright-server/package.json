@@ -8,6 +8,6 @@
     "test": "node --test"
   },
   "dependencies": {
-    "puppeteer": "^26.2.0"
+    "puppeteer": "^26.3.0"
   }
 }
