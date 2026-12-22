@@ -1,9 +1,9 @@
 package com.fida.adapter.out.notify;
 
+import com.fida.application.port.output.NotifyPort;
 import com.fida.domain.exception.NotifyException;
 import com.fida.domain.model.OrderItem;
 import com.fida.domain.model.TradingRecord;
-import com.fida.domain.port.out.NotifyPort;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Value;

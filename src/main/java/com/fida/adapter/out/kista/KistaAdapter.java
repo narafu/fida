@@ -1,8 +1,8 @@
 package com.fida.adapter.out.kista;
 
+import com.fida.application.port.output.KistaPort;
 import com.fida.domain.model.KistaSendResult;
 import com.fida.domain.model.TradingRecord;
-import com.fida.domain.port.out.KistaPort;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Value;

@@ -1,6 +1,11 @@
 package com.fida.pipeline;
 
 import com.fida.adapter.in.schedule.FandingScheduler;
+import com.fida.application.port.output.HeartbeatPort;
+import com.fida.application.port.output.KistaPort;
+import com.fida.application.port.output.NotifyPort;
+import com.fida.application.port.output.OcrPort;
+import com.fida.application.port.output.ScraperPort;
 import com.fida.application.service.TradingRecordService;
 import com.fida.domain.exception.KistaException;
 import com.fida.domain.exception.OcrValidationException;
@@ -8,11 +13,6 @@ import com.fida.domain.model.KistaSendResult;
 import com.fida.domain.model.OrderItem;
 import com.fida.domain.model.ParsedOrder;
 import com.fida.domain.model.ScrapedPost;
-import com.fida.domain.port.out.HeartbeatPort;
-import com.fida.domain.port.out.KistaPort;
-import com.fida.domain.port.out.NotifyPort;
-import com.fida.domain.port.out.OcrPort;
-import com.fida.domain.port.out.ScraperPort;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -62,7 +62,7 @@ class KistaFailureRetryTest {
 
     @BeforeEach
     void setUp() {
-        var post = new ScrapedPost("매매표", LocalDate.of(2026, 12, 15), "https://fanding.kr/1", List.of(new byte[]{1}));
+        var post = new ScrapedPost("매매표", LocalDate.of(2026, 12, 15), "https://fanding.kr/1", new byte[]{1});
         when(scraper.scrape()).thenReturn(post);
         when(ocr.analyze(any())).thenReturn(new ParsedOrder(List.of(), List.of(), new BigDecimal("1000"), null, null, 0));
     }

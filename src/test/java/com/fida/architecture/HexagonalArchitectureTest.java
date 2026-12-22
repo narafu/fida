@@ -8,6 +8,8 @@ import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 
+import static com.tngtech.archunit.core.domain.JavaClass.Predicates.resideInAPackage;
+import static com.tngtech.archunit.core.domain.JavaClass.Predicates.resideOutsideOfPackage;
 import static com.tngtech.archunit.lang.syntax.ArchRuleDefinition.classes;
 import static com.tngtech.archunit.lang.syntax.ArchRuleDefinition.noClasses;
 import static com.tngtech.archunit.library.dependencies.SlicesRuleDefinition.slices;
@@ -36,12 +38,22 @@ class HexagonalArchitectureTest {
     }
 
     @Test
-    @DisplayName("인바운드 어댑터는 application 레이어 구현체에 직접 의존하지 않는다")
-    void inbound_adapters_must_not_depend_on_application_layer() {
+    @DisplayName("포트는 JDK·도메인·다른 포트에만 의존한다")
+    void ports_must_depend_only_on_jdk_and_domain() {
+        classes()
+                .that().resideInAPackage("com.fida.application.port..")
+                .should().onlyDependOnClassesThat()
+                .resideInAnyPackage("com.fida.application.port..", "com.fida.domain..", "java..")
+                .check(classes);
+    }
+
+    @Test
+    @DisplayName("인바운드 어댑터는 application에서 포트에만 의존한다 — 구현체를 직접 쓰지 않는다")
+    void inbound_adapters_must_depend_only_on_ports_in_application() {
         ArchRule rule = noClasses()
                 .that().resideInAPackage("com.fida.adapter.in..")
-                .should().dependOnClassesThat()
-                .resideInAPackage("com.fida.application..");
+                .should().dependOnClassesThat(resideInAPackage("com.fida.application..")
+                        .and(resideOutsideOfPackage("com.fida.application.port..")));
         rule.check(classes);
     }
 
@@ -91,5 +103,16 @@ class HexagonalArchitectureTest {
                 .and().haveSimpleNameEndingWith("Service")
                 .should().beAnnotatedWith(org.springframework.stereotype.Service.class);
         rule.check(classes);
+    }
+
+    @Test
+    @DisplayName("UseCase는 application.port.input, Port는 application.port.output에 둔다")
+    void ports_must_reside_in_application_port_packages() {
+        classes().that().haveSimpleNameEndingWith("UseCase")
+                .should().resideInAPackage("com.fida.application.port.input")
+                .check(classes);
+        classes().that().haveSimpleNameEndingWith("Port")
+                .should().resideInAPackage("com.fida.application.port.output")
+                .check(classes);
     }
 }

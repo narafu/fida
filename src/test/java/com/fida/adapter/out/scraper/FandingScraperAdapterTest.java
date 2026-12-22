@@ -67,8 +67,7 @@ class FandingScraperAdapterTest {
         assertThat(result.postTitle()).isEqualTo("매매표 2024-01-15");
         assertThat(result.postDate().toString()).isEqualTo("2024-01-15");
         assertThat(result.postUrl()).isEqualTo("https://fanding.kr/post/1");
-        assertThat(result.images()).hasSize(1);
-        assertThat(result.images().get(0)).isEqualTo(imageBytes);
+        assertThat(result.image()).isEqualTo(imageBytes);
         mockServer.verify();
     }
 
@@ -92,8 +91,7 @@ class FandingScraperAdapterTest {
 
         ScrapedPost result = adapter.scrape();
 
-        assertThat(result.images()).hasSize(1);
-        assertThat(result.images().get(0)).isEqualTo(new byte[]{3});
+        assertThat(result.image()).isEqualTo(new byte[]{3});
     }
 
     @Test

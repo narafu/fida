@@ -1,13 +1,14 @@
 package com.fida.adapter.out.ocr;
 
+import com.fida.application.port.output.NotifyPort;
 import com.fida.domain.exception.OcrException;
 import com.fida.domain.model.ParsedOrder;
-import com.fida.domain.port.out.NotifyPort;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
+import org.springframework.test.json.JsonCompareMode;
 import org.springframework.test.util.ReflectionTestUtils;
 import org.springframework.test.web.client.MockRestServiceServer;
 import org.springframework.web.client.RestClient;
@@ -62,10 +63,27 @@ class GeminiVisionAdapterTest {
         mockServer.expect(requestTo(GEMINI_ENDPOINT))
                 .andRespond(withSuccess(geminiJson, MediaType.APPLICATION_JSON));
 
-        ParsedOrder result = adapter.analyze(List.of(new byte[]{1}));
+        ParsedOrder result = adapter.analyze(new byte[]{1});
 
         assertThat(result.buyOrders()).isEmpty();
         assertThat(result.holdings()).isZero();
+    }
+
+    @Test
+    @DisplayName("Gemini 요청 본문은 프롬프트와 이미지 하나를 순서대로 담는다")
+    void analyze_sends_prompt_and_single_image() {
+        String expected = OBJECT_MAPPER.writeValueAsString(Map.of(
+                "contents", List.of(Map.of("parts", List.of(
+                        Map.of("text", GeminiClient.PROMPT),
+                        Map.of("inline_data", Map.of("mime_type", "image/png", "data", "AQID"))))),
+                "generationConfig", Map.of("temperature", 0, "responseMimeType", "application/json")));
+        mockServer.expect(requestTo(GEMINI_ENDPOINT))
+                .andExpect(content().json(expected, JsonCompareMode.STRICT))
+                .andRespond(withSuccess(envelope("fenced-empty"), MediaType.APPLICATION_JSON));
+
+        adapter.analyze(new byte[]{1, 2, 3});
+
+        mockServer.verify();
     }
 
     @Test
@@ -105,7 +123,7 @@ class GeminiVisionAdapterTest {
         mockServer.expect(requestTo(GEMINI_ENDPOINT))
                 .andRespond(withSuccess(geminiJson, MediaType.APPLICATION_JSON));
 
-        ParsedOrder result = adapter.analyze(List.of(new byte[]{1}));
+        ParsedOrder result = adapter.analyze(new byte[]{1});
 
         assertThat(result.buyOrders()).isEmpty();
         assertThat(result.holdings()).isZero();
@@ -121,7 +139,7 @@ class GeminiVisionAdapterTest {
                 .andExpect(header("x-goog-api-key", API_KEY))
                 .andRespond(withSuccess(geminiJson, MediaType.APPLICATION_JSON));
 
-        assertThatThrownBy(() -> adapter.analyze(List.of(new byte[]{1})))
+        assertThatThrownBy(() -> adapter.analyze(new byte[]{1}))
                 .isInstanceOf(OcrException.class);
 
         // 실패 알림은 호출 최상위(스케줄러·HTTP 핸들러) 한 곳에서만 — OCR 어댑터는 보내지 않는다
@@ -136,7 +154,7 @@ class GeminiVisionAdapterTest {
                     .andRespond(withStatus(HttpStatus.SERVICE_UNAVAILABLE));
         }
 
-        assertThatThrownBy(() -> adapter.analyze(List.of(new byte[]{1})))
+        assertThatThrownBy(() -> adapter.analyze(new byte[]{1}))
                 .isInstanceOf(OcrException.class)
                 .hasMessageContaining("503");
 
@@ -154,7 +172,7 @@ class GeminiVisionAdapterTest {
         mockServer.expect(requestTo(GEMINI_ENDPOINT))
                 .andRespond(withSuccess(geminiJson, MediaType.APPLICATION_JSON));
 
-        ParsedOrder result = adapter.analyze(List.of(new byte[]{1}));
+        ParsedOrder result = adapter.analyze(new byte[]{1});
 
         assertThat(result.buyOrders()).isEmpty();
         mockServer.verify();
@@ -177,7 +195,7 @@ class GeminiVisionAdapterTest {
                         .contentType(MediaType.APPLICATION_JSON)
                         .body(quotaExceededBody));
 
-        assertThatThrownBy(() -> adapter.analyze(List.of(new byte[]{1})))
+        assertThatThrownBy(() -> adapter.analyze(new byte[]{1}))
                 .isInstanceOf(OcrException.class)
                 .hasMessageContaining("한도 초과 (429)")
                 .hasMessageNotContaining("통신 오류");
@@ -207,7 +225,7 @@ class GeminiVisionAdapterTest {
                 .andExpect(content().string(containsString("\"temperature\":0")))
                 .andRespond(withSuccess(geminiJson, MediaType.APPLICATION_JSON));
 
-        adapter.analyze(List.of(new byte[]{1}));
+        adapter.analyze(new byte[]{1});
 
         mockServer.verify();
     }
@@ -220,7 +238,7 @@ class GeminiVisionAdapterTest {
         mockServer.expect(requestTo(GEMINI_ENDPOINT))
                 .andRespond(withSuccess(geminiJson, MediaType.APPLICATION_JSON));
 
-        ParsedOrder result = adapter.analyze(List.of(new byte[]{1}));
+        ParsedOrder result = adapter.analyze(new byte[]{1});
 
         assertThat(result.currentCycleStart()).isEqualByComparingTo(new BigDecimal("10000.00"));
         // 경고가 로그뿐 아니라 텔레그램 알림으로도 전송되는지 검증
@@ -235,7 +253,7 @@ class GeminiVisionAdapterTest {
                 .andExpect(content().string(containsString("\"mime_type\":\"image/png\"")))
                 .andRespond(withSuccess(geminiJson, MediaType.APPLICATION_JSON));
 
-        adapter.analyze(List.of(new byte[]{1}));
+        adapter.analyze(new byte[]{1});
 
         mockServer.verify();
     }
@@ -252,7 +270,7 @@ class GeminiVisionAdapterTest {
         mockServer.expect(requestTo(GEMINI_ENDPOINT))
                 .andRespond(withSuccess(complete, MediaType.APPLICATION_JSON));
 
-        ParsedOrder result = adapter.analyze(List.of(new byte[]{1}));
+        ParsedOrder result = adapter.analyze(new byte[]{1});
 
         assertThat(result.holdings()).isEqualTo(35);
         mockServer.verify();
@@ -267,7 +285,7 @@ class GeminiVisionAdapterTest {
                     .andRespond(withSuccess(incomplete, MediaType.APPLICATION_JSON));
         }
 
-        ParsedOrder result = adapter.analyze(List.of(new byte[]{1}));
+        ParsedOrder result = adapter.analyze(new byte[]{1});
 
         assertThat(result.holdings()).isZero();
         assertThat(result.sellOrders()).hasSize(1);
@@ -280,7 +298,7 @@ class GeminiVisionAdapterTest {
         mockServer.expect(requestTo(GEMINI_ENDPOINT))
                 .andRespond(withServerError()); // 500
 
-        assertThatThrownBy(() -> adapter.analyze(List.of(new byte[]{1})))
+        assertThatThrownBy(() -> adapter.analyze(new byte[]{1}))
                 .isInstanceOf(OcrException.class);
 
         mockServer.verify(); // 1회만 호출됨
@@ -296,7 +314,7 @@ class GeminiVisionAdapterTest {
                 .andExpect(content().string(containsString("\"responseMimeType\":\"application/json\"")))
                 .andRespond(withSuccess(geminiJson, MediaType.APPLICATION_JSON));
 
-        adapter.analyze(List.of(new byte[]{1}));
+        adapter.analyze(new byte[]{1});
 
         mockServer.verify();
     }
@@ -312,7 +330,7 @@ class GeminiVisionAdapterTest {
         mockServer.expect(requestTo(GEMINI_ENDPOINT))
                 .andRespond(withSuccess(valid, MediaType.APPLICATION_JSON));
 
-        ParsedOrder result = adapter.analyze(List.of(new byte[]{1}));
+        ParsedOrder result = adapter.analyze(new byte[]{1});
 
         assertThat(result.currentCycleStart()).isEqualByComparingTo(new BigDecimal("14299.87"));
         mockServer.verify();
@@ -327,7 +345,7 @@ class GeminiVisionAdapterTest {
                     .andRespond(withSuccess(invalid, MediaType.APPLICATION_JSON));
         }
 
-        assertThatThrownBy(() -> adapter.analyze(List.of(new byte[]{1})))
+        assertThatThrownBy(() -> adapter.analyze(new byte[]{1}))
                 .isInstanceOf(OcrException.class)
                 .hasMessageContaining("Gemini JSON 파싱 실패")
                 .hasMessageContaining("line 1");
@@ -347,7 +365,7 @@ class GeminiVisionAdapterTest {
                     .andRespond(withStatus(HttpStatus.SERVICE_UNAVAILABLE));
         }
 
-        ParsedOrder result = adapter.analyze(List.of(new byte[]{1}));
+        ParsedOrder result = adapter.analyze(new byte[]{1});
 
         assertThat(result.sellOrders()).hasSize(1);
         mockServer.verify();
@@ -355,8 +373,8 @@ class GeminiVisionAdapterTest {
 
     @Test
     @DisplayName("이미지가 없으면 Gemini를 호출하지 않고 거부한다")
-    void analyze_rejects_empty_images_without_calling_gemini() {
-        assertThatThrownBy(() -> adapter.analyze(List.of()))
+    void analyze_rejects_missing_image_without_calling_gemini() {
+        assertThatThrownBy(() -> adapter.analyze(null))
                 .isInstanceOf(IllegalArgumentException.class);
 
         mockServer.verify(); // 기대 요청 없음 — 호출되면 실패
@@ -369,7 +387,7 @@ class GeminiVisionAdapterTest {
         mockServer.expect(requestTo(GEMINI_ENDPOINT))
                 .andRespond(withSuccess(geminiJson, MediaType.APPLICATION_JSON));
 
-        ParsedOrder result = adapter.analyze(List.of(new byte[]{1}));
+        ParsedOrder result = adapter.analyze(new byte[]{1});
 
         assertThat(result.buyOrders().get(0).price()).isEqualByComparingTo(new BigDecimal("1234.5"));
         assertThat(result.holdings()).isEqualTo(35);
@@ -383,7 +401,7 @@ class GeminiVisionAdapterTest {
         mockServer.expect(requestTo(GEMINI_ENDPOINT))
                 .andRespond(withSuccess(geminiJson, MediaType.APPLICATION_JSON));
 
-        ParsedOrder result = adapter.analyze(List.of(new byte[]{1}));
+        ParsedOrder result = adapter.analyze(new byte[]{1});
 
         assertThat(result.holdings()).isEqualTo(12);
         mockServer.verify();
@@ -397,7 +415,7 @@ class GeminiVisionAdapterTest {
         mockServer.expect(requestTo(GEMINI_ENDPOINT))
                 .andRespond(withSuccess(envelope("order-tables-sell-only-regression"), MediaType.APPLICATION_JSON));
 
-        ParsedOrder result = adapter.analyze(List.of(new byte[]{1}));
+        ParsedOrder result = adapter.analyze(new byte[]{1});
 
         assertThat(result.sellOrders()).hasSize(3);
         mockServer.verify(); // 정확히 2회 호출
@@ -411,7 +429,7 @@ class GeminiVisionAdapterTest {
                     .andRespond(withSuccess(envelope("order-tables-duplicate-buy"), MediaType.APPLICATION_JSON));
         }
 
-        assertThatThrownBy(() -> adapter.analyze(List.of(new byte[]{1})))
+        assertThatThrownBy(() -> adapter.analyze(new byte[]{1}))
                 .isInstanceOf(OcrException.class)
                 .hasMessageContaining("order_tables");
 

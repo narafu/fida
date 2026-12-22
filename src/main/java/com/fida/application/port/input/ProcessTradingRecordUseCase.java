@@ -1,4 +1,4 @@
-package com.fida.domain.port.in;
+package com.fida.application.port.input;
 
 public interface ProcessTradingRecordUseCase {
 

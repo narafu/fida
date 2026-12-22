@@ -1,14 +1,14 @@
 package com.fida.application.service;
 
+import com.fida.application.port.input.ProcessTradingRecordUseCase;
+import com.fida.application.port.output.KistaPort;
+import com.fida.application.port.output.NotifyPort;
+import com.fida.application.port.output.OcrPort;
+import com.fida.application.port.output.ScraperPort;
 import com.fida.domain.exception.KistaException;
 import com.fida.domain.model.KistaSendResult;
 import com.fida.domain.model.ScrapedPost;
 import com.fida.domain.model.TradingRecord;
-import com.fida.domain.port.in.ProcessTradingRecordUseCase;
-import com.fida.domain.port.out.KistaPort;
-import com.fida.domain.port.out.NotifyPort;
-import com.fida.domain.port.out.OcrPort;
-import com.fida.domain.port.out.ScraperPort;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
@@ -87,7 +87,7 @@ public class TradingRecordService implements ProcessTradingRecordUseCase {
 
     // OCR → Telegram → Kista 공통 파이프라인
     private void processPost(ScrapedPost post) {
-        var order = ocr.analyze(post.images());
+        var order = ocr.analyze(post.image());
         var record = TradingRecord.of(post, order);
         // 검증 실패 시 매매 알림·KISTA 모두 건너뛴다 — 일부만 반영된 상태를 남기지 않고 07:20 재시도의 OCR 재실행으로 복구
         order.requireSubmittable();

@@ -77,7 +77,7 @@ class KistaAdapterTest {
     private TradingRecord recordWith(List<OrderItem> buy, List<OrderItem> sell,
                                      BigDecimal cycleStart, BigDecimal realizedPnl,
                                      BigDecimal avgPrice, int holdings) {
-        var post = new ScrapedPost("제목", TRADE_DATE, "https://example.com", List.of());
+        var post = new ScrapedPost("제목", TRADE_DATE, "https://example.com", new byte[0]);
         var order = new ParsedOrder(buy, sell, cycleStart, realizedPnl, avgPrice, holdings);
         return TradingRecord.of(post, order);
     }

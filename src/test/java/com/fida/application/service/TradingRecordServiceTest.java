@@ -1,5 +1,9 @@
 package com.fida.application.service;
 
+import com.fida.application.port.output.KistaPort;
+import com.fida.application.port.output.NotifyPort;
+import com.fida.application.port.output.OcrPort;
+import com.fida.application.port.output.ScraperPort;
 import com.fida.domain.exception.KistaException;
 import com.fida.domain.exception.OcrException;
 import com.fida.domain.exception.OcrValidationException;
@@ -10,10 +14,6 @@ import com.fida.domain.model.OrderItem;
 import com.fida.domain.model.ParsedOrder;
 import com.fida.domain.model.ScrapedPost;
 import com.fida.domain.model.TradingRecord;
-import com.fida.domain.port.out.KistaPort;
-import com.fida.domain.port.out.NotifyPort;
-import com.fida.domain.port.out.OcrPort;
-import com.fida.domain.port.out.ScraperPort;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -57,7 +57,7 @@ class TradingRecordServiceTest {
     }
 
     private final ScrapedPost samplePost = new ScrapedPost(
-            "매매표", LocalDate.of(2024, 1, 15), "https://fanding.kr/1", List.of(new byte[]{1}));
+            "매매표", LocalDate.of(2024, 1, 15), "https://fanding.kr/1", new byte[]{1});
     private final ParsedOrder sampleOrder = new ParsedOrder(
             List.of(), List.of(), new BigDecimal("1000"), null, null, 0);
     // 가격을 못 읽은 매도 행이 섞인 불완전한 OCR 결과
@@ -69,7 +69,7 @@ class TradingRecordServiceTest {
     @DisplayName("process()는 scrape → OCR → notify → KISTA 순으로 실행된다")
     void process_executes_full_pipeline_in_order() {
         when(scraperPort.scrape()).thenReturn(samplePost);
-        when(ocrPort.analyze(samplePost.images())).thenReturn(sampleOrder);
+        when(ocrPort.analyze(samplePost.image())).thenReturn(sampleOrder);
         when(kistaPort.sendOrders(any())).thenReturn(new KistaSendResult.Saved(sampleKistaId));
         var service = service(RUN_DAY);
 
@@ -77,7 +77,7 @@ class TradingRecordServiceTest {
 
         var inOrder = inOrder(scraperPort, ocrPort, notifyPort, kistaPort);
         inOrder.verify(scraperPort).scrape();
-        inOrder.verify(ocrPort).analyze(samplePost.images());
+        inOrder.verify(ocrPort).analyze(samplePost.image());
         inOrder.verify(notifyPort).notify(any(TradingRecord.class));
         inOrder.verify(kistaPort).sendOrders(any(TradingRecord.class));
     }
@@ -249,7 +249,7 @@ class TradingRecordServiceTest {
     @DisplayName("토요일 실행에서 다음 월요일 날짜 글은 새 글로 처리한다")
     void process_accepts_post_dated_after_run_date() {
         // 2024-01-20(토) 실행, 제목은 다음 거래일 1/22(월)
-        var mondayPost = new ScrapedPost("Privacy 1/22", LocalDate.of(2024, 1, 22), "https://fanding.kr/2", List.of(new byte[]{1}));
+        var mondayPost = new ScrapedPost("Privacy 1/22", LocalDate.of(2024, 1, 22), "https://fanding.kr/2", new byte[]{1});
         when(scraperPort.scrape()).thenReturn(mondayPost);
         when(ocrPort.analyze(any())).thenReturn(sampleOrder);
         when(kistaPort.sendOrders(any())).thenReturn(new KistaSendResult.Saved(sampleKistaId));
@@ -269,7 +269,7 @@ class TradingRecordServiceTest {
 
         service(RUN_DAY).process();
 
-        verify(ocrPort).analyze(samplePost.images());
+        verify(ocrPort).analyze(samplePost.image());
     }
 
     // ── 07:20 재시도: 실패한 단계만 ──

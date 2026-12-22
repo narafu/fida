@@ -13,8 +13,8 @@ import org.springframework.web.client.HttpServerErrorException;
 import org.springframework.web.client.RestClient;
 import org.springframework.web.client.RestClientException;
 
-import java.util.ArrayList;
 import java.util.Base64;
+import java.util.HexFormat;
 import java.util.List;
 import java.util.Map;
 
@@ -78,9 +78,9 @@ class GeminiClient {
     private String apiKey; // Gemini API 키
 
     // 응답 텍스트 반환. 503은 HttpServerErrorException 그대로 전파(재시도 대상), 그 외 오류는 OcrException — 실패 알림은 호출 최상위가 보낸다
-    String generate(List<byte[]> images) {
+    String generate(byte[] image) {
         // Gemini 400 "Unable to process input image" 진단용 — 실제 전송 바이트 크기·헤더 확인
-        logImageDiagnostics(images);
+        logImageDiagnostics(image);
         GeminiResponse response;
         try {
             // API 키는 헤더로 전송 — URL 쿼리에 두면 RestClientException 메시지에 포함돼 로그·텔레그램으로 유출됨
@@ -88,7 +88,7 @@ class GeminiClient {
                     .uri(ENDPOINT)
                     .contentType(MediaType.APPLICATION_JSON)
                     .header("x-goog-api-key", apiKey)
-                    .body(buildRequest(images))
+                    .body(buildRequest(image))
                     .retrieve()
                     .body(GeminiResponse.class);
         } catch (HttpClientErrorException.TooManyRequests e) {
@@ -115,16 +115,14 @@ class GeminiClient {
         return text;
     }
 
-    private Object buildRequest(List<byte[]> images) {
-        var parts = new ArrayList<>();
-        parts.add(Map.of("text", PROMPT));
-        for (byte[] img : images) {
-            parts.add(Map.of("inline_data", Map.of(
-                    // 스크래퍼가 게시글 원본 이미지를 PNG로 변환해 보낸다 (playwright-server/post-images.js toPng)
-                    "mime_type", "image/png",
-                    "data", Base64.getEncoder().encodeToString(img)
-            )));
-        }
+    private Object buildRequest(byte[] image) {
+        var parts = List.of(
+                Map.of("text", PROMPT),
+                Map.of("inline_data", Map.of(
+                        // 스크래퍼가 게시글 원본 이미지를 PNG로 변환해 보낸다 (playwright-server/post-images.js toPng)
+                        "mime_type", "image/png",
+                        "data", Base64.getEncoder().encodeToString(image)
+                )));
         // temperature 0: 동일 이미지 재요청 시 결과가 달라지는 비결정적 응답 방지
         // responseMimeType JSON: 코드펜스·따옴표 없는 콤마 숫자(14,299.87) 등 문법 오류 JSON 응답 차단
         return Map.of(
@@ -133,17 +131,10 @@ class GeminiClient {
         );
     }
 
-    private void logImageDiagnostics(List<byte[]> images) {
-        for (int i = 0; i < images.size(); i++) {
-            byte[] img = images.get(i);
-            int headerLen = Math.min(img.length, 12);
-            StringBuilder hex = new StringBuilder();
-            for (int b = 0; b < headerLen; b++) {
-                hex.append(String.format("%02X ", img[b]));
-            }
-            log.info("Gemini 이미지 진단 [{}/{}] bytes={} header={}",
-                    i + 1, images.size(), img.length, hex);
-        }
+    private void logImageDiagnostics(byte[] image) {
+        // 형식 판별에 필요한 앞 12바이트만 남긴다
+        String header = HexFormat.ofDelimiter(" ").withUpperCase().formatHex(image, 0, Math.min(image.length, 12));
+        log.info("Gemini 이미지 진단 bytes={} header={}", image.length, header);
     }
 
     private String extractText(GeminiResponse response) {

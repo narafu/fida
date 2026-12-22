@@ -1,7 +1,7 @@
 package com.fida.adapter.in.web;
 
-import com.fida.domain.port.in.ProcessTradingRecordUseCase;
-import com.fida.domain.port.out.NotifyPort;
+import com.fida.application.port.input.ProcessTradingRecordUseCase;
+import com.fida.application.port.output.NotifyPort;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.parallel.Execution;

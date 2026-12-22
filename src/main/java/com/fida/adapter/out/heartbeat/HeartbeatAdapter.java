@@ -1,6 +1,6 @@
 package com.fida.adapter.out.heartbeat;
 
-import com.fida.domain.port.out.HeartbeatPort;
+import com.fida.application.port.output.HeartbeatPort;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Value;

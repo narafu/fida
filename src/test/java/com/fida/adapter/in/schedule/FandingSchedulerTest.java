@@ -1,8 +1,8 @@
 package com.fida.adapter.in.schedule;
 
-import com.fida.domain.port.in.ProcessTradingRecordUseCase;
-import com.fida.domain.port.out.HeartbeatPort;
-import com.fida.domain.port.out.NotifyPort;
+import com.fida.application.port.input.ProcessTradingRecordUseCase;
+import com.fida.application.port.output.HeartbeatPort;
+import com.fida.application.port.output.NotifyPort;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
