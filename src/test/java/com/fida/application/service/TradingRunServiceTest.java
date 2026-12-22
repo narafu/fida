@@ -90,6 +90,18 @@ class TradingRunServiceTest {
     }
 
     @Test
+    @DisplayName("스케줄 실행 중 시스템 오류(Error)가 나도 알리고 false를 돌려줘 재시도를 탄다")
+    void scheduled_error_is_reported_as_failure() {
+        var error = new NoClassDefFoundError("missing");
+        doThrow(error).when(pipeline).process();
+
+        assertThat(service.runScheduled()).isFalse();
+
+        verify(notify, times(1)).notifyApplicationFailure("FIDA scheduler", error);
+        verifyNoInteractions(heartbeat);
+    }
+
+    @Test
     @DisplayName("재시도는 실패한 단계만 돌리고 성공하면 heartbeat를 보낸다")
     void retry_success_pings_heartbeat() {
         service.retryScheduled();

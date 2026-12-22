@@ -62,7 +62,8 @@ public class TradingRunService implements ProcessTradingRecordUseCase {
     private boolean runOnSchedule(String stage, Duration maxWait, Runnable action) {
         try {
             runExclusively(maxWait, action);
-        } catch (Exception e) {
+        } catch (Exception | Error e) {
+            // Error도 실패로 다룬다 — 놓치면 알림도 07:20 재시도도 없이 그날 주문이 빠진다
             reportFailure(stage, e);
             return false;
         }
