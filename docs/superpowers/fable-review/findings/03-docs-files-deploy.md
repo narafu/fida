@@ -133,7 +133,7 @@ docs/ 전체 = 1,988줄·약 76KB로 어떤 CLAUDE.md/코드에서도 링크되�
 - 서버 `/opt/fida/.env`(서버에서 직접 관리, Actions가 덮어쓰지 않음): GEMINI_API_KEY, FANDING_EMAIL, FANDING_PASSWORD, GOOGLE_SHEETS_SPREADSHEET_ID, GOOGLE_SERVICE_ACCOUNT_JSON_PATH=/secrets/service-account.json, TELEGRAM_BOT_TOKEN, TELEGRAM_CHAT_ID, INTERNAL_API_TOKEN, KISTA_URL, HEARTBEAT_URL, FIDA_DOMAIN(Caddyfile 치환; caddy 컨테이너엔 이 값만 주입), FIDA_SCHEDULER_ENABLED, GEMINI_QUOTA_USAGE_PATH=/state/gemini-quota-usage.json. compose 변수: `FIDA_IMAGE`, `PLAYWRIGHT_SERVER_IMAGE`(워크플로가 주입).
 - 서버 배치: `/opt/fida/{.env,Caddyfile,docker-compose.yml,secrets/service-account.json,.fida-state/}` (secrets와 .fida-state는 uid 100:101 소유 필요).
 - 불일치: `.env.example`에는 FIDA_DOMAIN/GEMINI_QUOTA_USAGE_PATH/SCRAPER_URL이 없음(서버 전용이라 의도로 보이나 CLAUDE.md "신규 변수 .env.example 동기화" 규칙과 부분 충돌). CLAUDE.md 표에는 있음.
-- 서버 사양(README): OCI `VM.Standard.A1.Flex` arm64 1 OCPU, 6GB RAM, 부트볼륨 50GB, Ubuntu 24.04. 인스턴스 IP `168.110.113.178`(CLAUDE.md), 도메인 `fida.kista-app.com`.
+- 서버 사양(README): OCI `VM.Standard.A1.Flex` arm64 1 OCPU, 6GB RAM, 부트볼륨 50GB, Ubuntu 24.04. 인스턴스 IP (IP 생략)(CLAUDE.md), 도메인 `fida.kista-app.com`.
 
 ## 6. 자원 사용 근거 (문서/로그/코드에 남은 수치)
 - 서버 6GB 호스트에 대해 컨테이너 한도 합 = fida 1536m + playwright 3g + caddy 64m ≈ 4.6GiB (fida 평시 약 360MiB 실사용, compose 주석 deploy/server/docker-compose.yml:12).
@@ -146,7 +146,7 @@ docs/ 전체 = 1,988줄·약 76KB로 어떤 CLAUDE.md/코드에서도 링크되�
 - 서버 디스크/GHCR 이미지 크기: 문서에 수치 없음. 서버 로그 로테이션: docker daemon 50m x 5, caddy 20m x 3.
 
 ## 7. 운영 서버 접속 방법 표기 위치 (접속하지 않음)
-- fida 서버: CLAUDE.md L104에 IP `168.110.113.178`, 도메인 `fida.kista-app.com`, 배포경로 `/opt/fida/`만 기록. **SSH 사용자/키 경로는 fida 레포 어디에도 없음**(deploy/server/README.md는 `<server>` 플레이스홀더, GitHub Secrets `SERVER_USER`/`SERVER_SSH_KEY`/`SERVER_SSH_PORT`에만 존재). 서버 호스트 공개키는 server-deploy.yml:17 `SERVER_HOST_KEY`.
+- fida 서버: CLAUDE.md L104에 IP (IP 생략), 도메인 `fida.kista-app.com`, 배포경로 `/opt/fida/`만 기록. **SSH 사용자/키 경로는 fida 레포 어디에도 없음**(deploy/server/README.md는 `<server>` 플레이스홀더, GitHub Secrets `SERVER_USER`/`SERVER_SSH_KEY`/`SERVER_SSH_PORT`에만 존재). 서버 호스트 공개키는 server-deploy.yml:17 `SERVER_HOST_KEY`.
 - 수동 트리거/터널: deploy/server/README.md "수동 트리거" 절(`docker exec fida wget ... /api/fida/orders`, `ssh -L 7070:...`).
 - kista-api 서버(별도 인스턴스) 접속 정보: 메모리 project_oci_migration_complete.md에 ssh 명령 1줄 (fida 서버가 아님; 실제 접속은 로컬 `~/.ssh/config`의 Host `kista-server`/`fida-server` 사용; 같은 키/사용자가 fida 서버에도 쓰이는지는 문서에 없음, 가정 금지).
 - 로컬 시크릿 원본 절대 경로가 CLAUDE.md, README에 적혀 있었다(2026-12-17 제거).

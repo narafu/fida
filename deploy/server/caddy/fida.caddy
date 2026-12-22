@@ -7,7 +7,7 @@ fida.kista-app.com {
 
 	encode zstd gzip
 
-	# 외부 공개는 헬스체크(UptimeRobot)만 — 주문 트리거·swagger·actuator 나머지는 서버 내부에서만 호출 (README 수동 트리거 참조)
+	# 외부 공개는 헬스체크(UptimeRobot)만 — 주문 트리거는 컨테이너 안에서만 호출한다 (README 수동 트리거 참조)
 	handle /actuator/health {
 		reverse_proxy fida:7070 {
 			import upstream /actuator/health

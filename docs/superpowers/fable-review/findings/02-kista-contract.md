@@ -151,7 +151,7 @@ fida 수신·처리 관련 kista-api 파일(main): 약 **22개 파일 973줄** �
 | 자동 롤백 | 헬스 게이트 실패 시 직전 이미지로 롤백 (같은 단계) | reconcile.sh + Caddy 스니펫 원복 (커밋 2773d528c) | 양쪽 있음 |
 | 배포 가드 | 화~토 06:50~07:45 KST 배포 차단 (server-deploy.yml:103-118) | 매매 배치 실행 중 배포 차단(정밀화, 2773d528c) | 목적 동일(스케줄 실행 중 재기동 금지), 규칙 별개 |
 | 리버스 프록시(Caddy) | 자체 `fida-caddy`(caddy:2.9-alpine, mem 64m), `/actuator/health`만 공개 나머지 404 (Caddyfile:1-20) | kista-infra 소유 Caddy + `deploy/server/caddy/kista-api.caddy` 스니펫, 경로별 3개 upstream | **Caddy 2벌**(인스턴스 별도). fida는 외부 공개 엔드포인트가 헬스뿐 |
-| 도메인·IP | `fida.kista-app.com`, 예약 공인 IP 168.110.113.178 | `api.kista-app.com`, 별도 OCI 인스턴스 | 별도 인스턴스 2대 |
+| 도메인·IP | `fida.kista-app.com`, 예약 공인 IP (IP 생략) | `api.kista-app.com`, 별도 OCI 인스턴스 | 별도 인스턴스 2대 |
 | 텔레그램 | `TELEGRAM_BOT_TOKEN/CHAT_ID`, 매매·KISTA 성공/실패·스케줄 실패 알림 (TelegramAdapter) | 같은 변수명, `shared/platform/telegram/TelegramHttpClient` + webhook, 관리자 알림 (`PrivacyAlertNotifier` 등) | **같은 봇/채팅 시크릿 2곳 보관 가능성**(동일 토큰 여부는 값 확인 불가) + 구현 2벌 |
 | healthchecks.io | `HEARTBEAT_URL` 1개 (`fida-scheduler`, 화~토 07:00 KST) | `HEARTBEAT_OPEN_URL/CLOSE_URL/CRYPTO_URL` 3개 (K/.env.example:55-58, SchedulerJobRunner.java:37) | 같은 서비스·같은 패턴(성공 시 핑), 구현 2벌 |
 | UptimeRobot | fida.kista-app.com/actuator/health | `{API_DOMAIN}/actuator/health` 5분 (K deploy/server/README.md:155) | 같은 서비스 2모니터 |

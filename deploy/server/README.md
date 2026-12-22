@@ -66,14 +66,15 @@ sudo chown -R 100:101 /opt/fida/.fida-state
 
 ## 수동 트리거
 
-Caddy는 `/actuator/health`만 외부에 공개하고 나머지 경로는 404를 반환한다(주문 트리거·swagger 무인증 노출 차단). 수동 실행은 서버에서 컨테이너 내부로 호출한다. 다른 실행이 진행 중이면 409로 거절되니 먼저 시작한 실행의 결과를 텔레그램에서 확인한다:
+내 컴퓨터에서 `scripts/rerun.sh`를 실행한다. 확인을 받은 뒤 서버의 fida 컨테이너 안에서 전체 파이프라인을 한 번 돌리고, 이번 실행의 로그를 보여 준다. 접속 대상은 SSH 별칭 `kista-server`이고 `FIDA_HOST`로 바꿀 수 있다. 서버에서 직접 부를 때는 다음과 같다:
 
 ```bash
-# 전체 파이프라인
 docker exec fida wget -qO- --post-data= http://localhost:7070/api/fida/orders
-# swagger 등 브라우저 접근이 필요하면 SSH 터널 (fida는 호스트 포트를 열지 않으므로 shared_net 컨테이너 IP 경유)
-ssh -L 7070:$(ssh kista-server "docker inspect -f '{{(index .NetworkSettings.Networks \"shared_net\").IPAddress}}' fida"):7070 kista-server
 ```
+
+- 주문 API는 fida 컨테이너 안에서 부른 요청만 받는다. 다른 컨테이너나 SSH 터널로 부르면 403이다
+- 다른 실행이 진행 중이면 409로 거절된다. 먼저 시작한 실행의 결과를 텔레그램에서 확인한다
+- Caddy는 `/actuator/health`만 외부에 공개한다. API 문서(swagger)와 metrics는 운영에서 꺼져 있고 로컬 실행(`local` 프로필)에서만 열린다
 
 ## 롤백
 

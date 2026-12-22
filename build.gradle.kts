@@ -47,6 +47,12 @@ tasks.named<org.springframework.boot.gradle.tasks.bundling.BootJar>("bootJar") {
     archiveFileName.set("app.jar")
 }
 
+// 로컬 실행: local 프로필과 .env를 기본으로 쓴다 — 다른 프로필은 --args='--spring.profiles.active=...'
+tasks.named<org.springframework.boot.gradle.tasks.run.BootRun>("bootRun") {
+    systemProperty("spring.profiles.active", "local")
+    systemProperty("spring.config.import", "optional:file:.env[.properties]")
+}
+
 tasks.named<Test>("test") {
     useJUnitPlatform()
     jvmArgs("-XX:+EnableDynamicAgentLoading")

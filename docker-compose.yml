@@ -2,11 +2,22 @@ services:
   fida:
     build: .
     env_file: .env
+    environment:
+      # 스크래핑은 playwright-server가 한다 — env_file에 함께 들어 있는 Fanding 계정을 빈 값으로 덮는다
+      FANDING_EMAIL: ""
+      FANDING_PASSWORD: ""
     volumes:
       - ./.fida-state:/state
     depends_on:
       playwright-server:
         condition: service_healthy
+    # playwright-server와 같은 권한 제한 — 쓰기는 /state 볼륨과 /tmp(Tomcat 작업 디렉터리)뿐이다
+    cap_drop: [ALL]
+    security_opt:
+      - no-new-privileges:true
+    read_only: true
+    tmpfs:
+      - /tmp:size=64m,mode=1777
     healthcheck:
       test: ["CMD", "wget", "-qO-", "http://localhost:7070/actuator/health"]
       interval: 30s
