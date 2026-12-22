@@ -31,23 +31,23 @@
 
 **Files:** `domain/port/in/*` → `application/port/input/`, `domain/port/out/*` → `application/port/output/`, 이를 import하는 파일 전부, `HexagonalArchitectureTest.java`, 루트 `CLAUDE.md`
 
-- [ ] **Step 1:** ArchUnit 규칙 추가 — 이름이 `UseCase`로 끝나면 `application.port.input`, `Port`로 끝나면 `application.port.output`에 있어야 한다. 실행해서 실패를 확인한다.
-- [ ] **Step 2:** `git mv`로 옮기고 package·import를 바꾼다. 인바운드 어댑터 규칙의 금지 대상을 `application..`에서 `application.service..`로 좁힌다.
-- [ ] **Step 3:** `spotlessApply` 후 전체 테스트 통과. 인바운드 어댑터에 서비스 의존을 임시로 넣어 규칙이 실패하는 것을 확인하고 되돌린다.
-- [ ] **Step 4:** `CLAUDE.md` 구조 설명과 규약 표 갱신, 커밋.
+- [x] **Step 1:** ArchUnit 규칙 추가 — 이름이 `UseCase`로 끝나면 `application.port.input`, `Port`로 끝나면 `application.port.output`에 있어야 한다. 실행해서 실패를 확인한다.
+- [x] **Step 2:** `git mv`로 옮기고 package·import를 바꾼다. 인바운드 어댑터 규칙의 금지 대상을 `application..`에서 `application.service..`로 좁힌다.
+- [x] **Step 3:** `spotlessApply` 후 전체 테스트 통과. 인바운드 어댑터에 서비스 의존을 임시로 넣어 규칙이 실패하는 것을 확인하고 되돌린다.
+- [x] **Step 4:** `CLAUDE.md` 구조 설명과 규약 표 갱신, 커밋.
 
 ### Task 2: "보유 0인데 매도 있음" 판정을 `ParsedOrder`로 모은다
 
 **Interfaces:** Produces `boolean ParsedOrder.hasSellWithoutHoldings()`
 
-- [ ] **Step 1:** `DomainModelTest`에 테스트 추가 — (보유 0·매도 있음) true, (보유 1·매도 있음) false, (보유 0·매도 없음) false. 컴파일 실패를 확인한다.
-- [ ] **Step 2:** 메서드를 만들고 `requireSubmittable()`, `GeminiVisionAdapter`, `OcrResultReconciler.reconcile()`이 쓰게 한다. 보정기는 `ParsedOrder`를 만든 뒤 로그를 남긴다.
-- [ ] **Step 3:** 도메인·OCR 테스트 통과, 커밋.
+- [x] **Step 1:** `DomainModelTest`에 테스트 추가 — (보유 0·매도 있음) true, (보유 1·매도 있음) false, (보유 0·매도 없음) false. 컴파일 실패를 확인한다.
+- [x] **Step 2:** 메서드를 만들고 `requireSubmittable()`, `GeminiVisionAdapter`, `OcrResultReconciler.reconcile()`이 쓰게 한다. 보정기는 `ParsedOrder`를 만든 뒤 로그를 남긴다.
+- [x] **Step 3:** 도메인·OCR 테스트 통과, 커밋.
 
 ### Task 3: 이미지 목록을 이미지 하나로 바꾼다
 
 **Interfaces:** `ScrapedPost(..., byte[] image)`, `OcrPort.analyze(byte[] image)`, `GeminiClient.generate(byte[] image)`, `OcrArchive.begin(byte[] image)`
 
-- [ ] **Step 1:** 시그니처를 바꾸기 전에 `GeminiVisionAdapterTest`에 요청 본문 고정 테스트 추가 — `parts` 길이 2, `[0].text`가 `GeminiClient.PROMPT`, `[1].inline_data`가 `image/png`와 Base64 값. 현재 코드에서 통과를 확인한다(동작 보존 기준).
-- [ ] **Step 2:** 운영 코드와 테스트의 시그니처를 바꾼다. 이미지가 null이면 기존처럼 `IllegalArgumentException`.
-- [ ] **Step 3:** `check` 통과, 커밋.
+- [x] **Step 1:** 시그니처를 바꾸기 전에 `GeminiVisionAdapterTest`에 요청 본문 고정 테스트 추가 — `parts` 길이 2, `[0].text`가 `GeminiClient.PROMPT`, `[1].inline_data`가 `image/png`와 Base64 값. 현재 코드에서 통과를 확인한다(동작 보존 기준).
+- [x] **Step 2:** 운영 코드와 테스트의 시그니처를 바꾼다. 이미지가 null이면 기존처럼 `IllegalArgumentException`.
+- [x] **Step 3:** `check` 통과, 커밋.
