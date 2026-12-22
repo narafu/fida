@@ -2,7 +2,6 @@ package com.fida.adapter.out.ocr;
 
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
-import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Component;
 
 import java.io.IOException;
@@ -23,20 +22,18 @@ import java.util.stream.Stream;
 @Slf4j
 @Component
 @RequiredArgsConstructor
-public class OcrArchive {
+class OcrArchive {
 
     private static final int RETENTION_DAYS = 60;
     private static final String IMAGE_FILE = "image-1.bin"; // 재생 도구(OcrReplayRunner)와 기존 보관본이 쓰는 이름이라 유지
 
     private final Clock clock; // 날짜 폴더 기준(KST) — ClockConfig
-
-    @Value("${ocr.archive-path:/state/ocr-archive}")
-    private String archivePath; // 보관 루트 (<root>/<yyyy-MM-dd>/<HHmmss>/)
+    private final OcrArchiveProperties properties;
 
     // 실행 폴더를 만들고 이미지를 저장한 뒤 폴더를 반환한다 — 실패하면 null (이후 saveResponse는 생략)
-    public Path begin(byte[] image) {
+    Path begin(byte[] image) {
         try {
-            Path root = Path.of(archivePath);
+            Path root = Path.of(properties.archivePath());
             LocalDateTime now = LocalDateTime.now(clock);
             // 보관 기간이 지난 날짜 폴더 정리
             purgeExpired(root, now.toLocalDate());
@@ -60,7 +57,7 @@ public class OcrArchive {
     }
 
     // Gemini 원시 응답 텍스트를 시도별 파일로 저장
-    public void saveResponse(Path run, int attempt, String text) {
+    void saveResponse(Path run, int attempt, String text) {
         if (run == null || text == null) {
             return;
         }

@@ -16,15 +16,14 @@ import java.nio.file.Path;
 @Slf4j
 @Component
 @RequiredArgsConstructor
-public class GeminiVisionAdapter implements OcrPort {
+class GeminiVisionAdapter implements OcrPort {
 
     private static final int MAX_RETRIES = 3;
-    // 테스트에서 ReflectionTestUtils로 0으로 설정 가능
-    long retryDelayMs = 60_000L;
 
     private final GeminiClient client; // Gemini 1회 호출
     private final NotifyPort notifyPort; // OCR 경고 알림 (실패 알림은 TradingRunService가 보낸다)
     private final OcrArchive archive; // 회귀 자료 보관 (실패 무해)
+    private final GeminiProperties properties;
 
     @Override
     public ParsedOrder analyze(byte[] image) {
@@ -65,9 +64,9 @@ public class GeminiVisionAdapter implements OcrPort {
             } catch (HttpServerErrorException e) {
                 // GeminiClient는 503만 그대로 전파 — 재시도 대상
                 lastFailure = e;
-                log.warn("Gemini API 503 오류 (시도 {}/{}), {}초 후 재시도", attempt, MAX_RETRIES, retryDelayMs / 1000);
+                log.warn("Gemini API 503 오류 (시도 {}/{}), {}초 후 재시도", attempt, MAX_RETRIES, properties.retryDelay().toSeconds());
                 if (attempt < MAX_RETRIES) {
-                    sleepQuietly(retryDelayMs);
+                    sleepQuietly(properties.retryDelay().toMillis());
                 }
             }
         }

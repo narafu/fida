@@ -9,7 +9,6 @@ import org.junit.jupiter.api.Test;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
 import org.springframework.test.json.JsonCompareMode;
-import org.springframework.test.util.ReflectionTestUtils;
 import org.springframework.test.web.client.MockRestServiceServer;
 import org.springframework.web.client.RestClient;
 import tools.jackson.databind.json.JsonMapper;
@@ -17,6 +16,7 @@ import tools.jackson.databind.json.JsonMapper;
 import java.math.BigDecimal;
 import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
+import java.time.Duration;
 import java.util.HexFormat;
 import java.util.List;
 import java.util.Map;
@@ -45,6 +45,7 @@ class GeminiVisionAdapterTest {
     private static final JsonMapper OBJECT_MAPPER = new JsonMapper(); // 픽스처 → 응답 봉투 직렬화
 
     private MockRestServiceServer mockServer;
+    private RestClient restClient;
     private NotifyPort notifyPort;
     private GeminiVisionAdapter adapter;
 
@@ -53,10 +54,13 @@ class GeminiVisionAdapterTest {
         var builder = RestClient.builder();
         mockServer = MockRestServiceServer.bindTo(builder).build();
         notifyPort = mock(NotifyPort.class);
-        GeminiClient client = new GeminiClient(builder.build());
-        ReflectionTestUtils.setField(client, "apiKey", API_KEY);
-        adapter = new GeminiVisionAdapter(client, notifyPort, mock(OcrArchive.class));
-        ReflectionTestUtils.setField(adapter, "retryDelayMs", 0L); // 테스트에서 대기 시간 제거
+        restClient = builder.build();
+        adapter = adapterWith(Duration.ZERO); // 테스트에서 대기 시간 제거
+    }
+
+    private GeminiVisionAdapter adapterWith(Duration retryDelay) {
+        var properties = new GeminiProperties(API_KEY, retryDelay);
+        return new GeminiVisionAdapter(new GeminiClient(restClient, properties), notifyPort, mock(OcrArchive.class), properties);
     }
 
     @Test

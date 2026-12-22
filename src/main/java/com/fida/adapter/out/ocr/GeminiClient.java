@@ -4,7 +4,6 @@ import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
 import com.fida.domain.exception.OcrException;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
-import org.springframework.beans.factory.annotation.Value;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
 import org.springframework.stereotype.Component;
@@ -37,8 +36,7 @@ class GeminiClient {
     static final String PROMPT = loadPrompt("/ocr/gemini-prompt.txt");
 
     private final RestClient restClient; // Gemini HTTP 호출 (공용 빈 RestClientConfig)
-    @Value("${gemini.api-key}")
-    private String apiKey; // Gemini API 키
+    private final GeminiProperties properties;
 
     // 응답 텍스트 반환. 503은 HttpServerErrorException 그대로 전파(재시도 대상), 그 외 오류는 OcrException — 실패 알림은 TradingRunService가 보낸다
     String generate(byte[] image) {
@@ -50,7 +48,7 @@ class GeminiClient {
             response = restClient.post()
                     .uri(ENDPOINT)
                     .contentType(MediaType.APPLICATION_JSON)
-                    .header("x-goog-api-key", apiKey)
+                    .header("x-goog-api-key", properties.apiKey())
                     .body(buildRequest(image))
                     .retrieve()
                     .body(GeminiResponse.class);
