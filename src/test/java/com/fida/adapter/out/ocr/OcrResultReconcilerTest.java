@@ -10,6 +10,8 @@ import com.fida.domain.model.OrderQuantity;
 import com.fida.domain.model.ParsedOrder;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 
 import java.math.BigDecimal;
 import java.util.List;
@@ -227,34 +229,55 @@ class OcrResultReconcilerTest {
     }
 
     @Test
-    @DisplayName("current_cycle_start가 잔금+보유평가액 대비 비정상적으로 크면 경고 로그를 남긴다")
-    void analyze_warns_when_current_cycle_start_implausible_vs_cash_and_holdings_value() {
+    @DisplayName("current_cycle_start가 잔금+보유평가액 대비 크게 어긋나면 전송을 막는 사유로 돌려준다")
+    void reconcile_rejects_cycle_start_implausible_vs_cash_and_holdings_value() {
         // 운영 사례(2026-07-30): Gemini가 이미지 숫자를 오판독해 현사이클 시작을 143467.67로 반환
         // (잔금 2934.92 + 보유 91주 x 평단 127.458 = 약 14533.6로 실제 값과 10배 가까이 차이)
         var reconciled = reconcile("cycle-start-implausible");
         ParsedOrder result = reconciled.order();
 
         assertThat(result.currentCycleStart()).isEqualByComparingTo(new BigDecimal("143467.67"));
-        assertThat(reconciled.warnings()).filteredOn(w -> w.contains("current_cycle_start 이상치 의심")).hasSize(1);
+        assertThat(reconciled.implausibleCycleStart()).contains("current_cycle_start=" + result.currentCycleStart());
+        assertThat(reconciled.warnings()).noneMatch(w -> w.contains("이상치 의심")); // 실패 알림과 중복해 보내지 않는다
     }
 
     @Test
-    @DisplayName("잔금 표를 못 읽었으면 시즌 시작원금 대비 비율로 current_cycle_start 이상치를 경고한다")
-    void analyze_warns_using_season_start_capital_when_cash_balance_missing() {
+    @DisplayName("잔금 표를 못 읽었으면 시즌 시작원금 대비 비율로 current_cycle_start 이상치를 막는다")
+    void reconcile_rejects_using_season_start_capital_when_cash_balance_missing() {
         // 운영 사례(2026-08-14): 우측 자금 표 전체(잔금 포함)를 못 읽어 잔금 기준 검증이 무력화된 채
         // capital_rows에 잘못 섞인 값(710)이 current_cycle_start로 그대로 채택됨
         var reconciled = reconcile("cycle-start-cash-missing");
         ParsedOrder result = reconciled.order();
 
         assertThat(result.currentCycleStart()).isEqualByComparingTo(new BigDecimal("710"));
-        assertThat(reconciled.warnings()).filteredOn(w -> w.contains("current_cycle_start 이상치 의심")).hasSize(1);
+        assertThat(reconciled.implausibleCycleStart()).contains("current_cycle_start=" + result.currentCycleStart());
+        assertThat(reconciled.warnings()).noneMatch(w -> w.contains("이상치 의심")); // 실패 알림과 중복해 보내지 않는다
     }
 
     @Test
     @DisplayName("current_cycle_start가 잔금+보유평가액과 비슷하면 경고하지 않는다")
     void analyze_does_not_warn_when_current_cycle_start_plausible() {
         var reconciled = reconcile("cycle-start-plausible");
+        assertThat(reconciled.implausibleCycleStart()).isNull();
         assertThat(reconciled.warnings()).noneMatch(w -> w.contains("current_cycle_start 이상치 의심"));
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"cycle-start-basis-without-avg-price", "cycle-start-basis-without-holdings",
+            "cycle-start-basis-decimal-cumulative", "cycle-start-basis-negative-holdings", "cycle-start-basis-zero-avg-price"})
+    @DisplayName("평단이나 보유 수량을 못 읽어 추정치가 실제보다 작을 수 있으면 막지 않고 경고만 한다")
+    void reconcile_only_warns_when_estimate_is_incomplete(String fixture) {
+        // 잔금 1934.92만으로 추정하면 정상 값 14533.6도 7.5배로 보인다
+        var reconciled = reconcile(fixture);
+
+        assertThat(reconciled.implausibleCycleStart()).isNull();
+        assertThat(reconciled.warnings()).filteredOn(w -> w.contains("current_cycle_start 이상치 의심")).hasSize(1);
+    }
+
+    @Test
+    @DisplayName("보유 수량이 음수로 읽히면 버리고 누적개수를 쓴다")
+    void reconcile_ignores_negative_holdings() {
+        assertThat(reconcile("negative-holdings-with-cumulative").order().holdings()).isEqualTo(91);
     }
 
     // 운영 사례(2026-08-14): 요약줄 "현사이클시작 | 7/10"이 710으로 읽혀 현사이클 시작 값으로 기록됨

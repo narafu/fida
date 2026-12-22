@@ -24,7 +24,8 @@ public class TradingRunService implements ProcessTradingRecordUseCase {
     private static final String SCHEDULED_RETRY = "FIDA scheduler 재시도";
 
     private static final Duration NO_WAIT = Duration.ZERO;
-    // 재시도가 앞 실행을 기다리는 한도 — 07:20 + 5분 + 최악 소요 약 15분이 배포 금지 창(07:40, deploy/hooks/pre-apply.sh) 안에 들도록
+    // 재시도가 앞 실행을 기다리는 한도 — 07:20 + 5분 + 예상 최악 소요 약 15분이 배포 금지 창(07:40, deploy/hooks/pre-apply.sh) 안에 들도록.
+    // 여유가 거의 없어 5분을 다 기다린 뒤 모든 호출이 타임아웃에 가까우면 07:40을 넘을 수 있다
     private static final Duration RETRY_WAIT = Duration.ofMinutes(5);
 
     private final TradingPipeline pipeline;

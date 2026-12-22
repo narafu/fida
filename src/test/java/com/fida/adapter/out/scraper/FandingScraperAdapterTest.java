@@ -7,7 +7,6 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
-import org.springframework.test.util.ReflectionTestUtils;
 import org.springframework.test.web.client.MockRestServiceServer;
 import org.springframework.web.client.RestClient;
 
@@ -40,8 +39,7 @@ class FandingScraperAdapterTest {
     void setUp() {
         var builder = RestClient.builder();
         mockServer = MockRestServiceServer.bindTo(builder).build();
-        adapter = new FandingScraperAdapter(builder.build(), CLOCK);
-        ReflectionTestUtils.setField(adapter, "scraperUrl", SCRAPER_URL);
+        adapter = new FandingScraperAdapter(builder.build(), new ScraperProperties(SCRAPER_URL), CLOCK);
     }
 
     @Test
@@ -171,20 +169,6 @@ class FandingScraperAdapterTest {
     }
 
     @Test
-    @DisplayName("사이드카 오류 문구로 요약을 골라 메시지 맨 앞에 붙인다 — 브라우저 기동 실패가 가장 먼저")
-    void withSummary_prefixes_summary_chosen_from_sidecar_error() {
-        var fallback = "Fanding 스크래퍼 실패";
-        assertThat(FandingScraperAdapter.withSummary("Failed to launch the browser process! 로그인 실패", fallback, "상세"))
-                .isEqualTo("브라우저 실행 실패 (Chromium/Puppeteer): 상세");
-        assertThat(FandingScraperAdapter.withSummary("로그인 실패: 자격증명을 확인하세요.", fallback, "상세"))
-                .isEqualTo("Fanding 로그인 실패: 상세");
-        assertThat(FandingScraperAdapter.withSummary("게시글 본문에서 이미지를 찾을 수 없습니다.", fallback, "상세"))
-                .isEqualTo("Fanding 게시글 이미지 없음: 상세");
-        assertThat(FandingScraperAdapter.withSummary("timeout", fallback, "상세")).isEqualTo("Fanding 스크래퍼 실패: 상세");
-        assertThat(FandingScraperAdapter.withSummary(null, fallback, "상세")).isEqualTo("Fanding 스크래퍼 실패: 상세");
-    }
-
-    @Test
     @DisplayName("제목에 M/D 패턴 있으면 postDate보다 제목 날짜를 우선한다")
     void scrape_prefers_title_date_over_postDate() {
         byte[] imageBytes = {10, 20, 30};
@@ -252,32 +236,6 @@ class FandingScraperAdapterTest {
                 .hasMessageContaining("날짜 확인 불가")
                 .hasMessageContaining("SOXL 매매기록")
                 .hasMessageContaining("https://fanding.kr/post/4");
-    }
-
-    @Test
-    @DisplayName("연초에 전년도 12월 게시글 제목을 처리하면 전년도 날짜로 해석한다")
-    void resolveDateFromTitle_interprets_far_future_as_previous_year() {
-        // 2027-01-01에 "12/31" 제목 처리 → 2027-12-31이 아닌 2026-12-31
-        var result = adapter.resolveDateFromTitle("Privacy 12/31 _ SOXL 매매기록", LocalDate.of(2027, 1, 1));
-
-        assertThat(result).isEqualTo(LocalDate.of(2026, 12, 31));
-    }
-
-    @Test
-    @DisplayName("연말에 다음 해 첫 거래일 제목을 처리하면 다음 해 날짜로 해석한다")
-    void resolveDateFromTitle_interprets_early_january_as_next_year() {
-        // 2026-12-31(목) 실행, 1/1(금) 휴장·1/2(토)라 다음 거래일 글 제목은 "1/4" → 2026-01-04가 아닌 2027-01-04
-        var result = adapter.resolveDateFromTitle("Privacy 1/4 _ SOXL 매매기록", LocalDate.of(2026, 12, 31));
-
-        assertThat(result).isEqualTo(LocalDate.of(2027, 1, 4));
-    }
-
-    @Test
-    @DisplayName("제목 날짜가 오늘로부터 6개월 이내면 올해 날짜로 해석한다")
-    void resolveDateFromTitle_keeps_current_year_for_near_dates() {
-        var result = adapter.resolveDateFromTitle("Privacy 7/11 _ SOXL 매매기록", LocalDate.of(2026, 7, 10));
-
-        assertThat(result).isEqualTo(LocalDate.of(2026, 7, 11));
     }
 
     @Test

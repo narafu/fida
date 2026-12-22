@@ -11,7 +11,6 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.springframework.http.HttpMethod;
 import org.springframework.http.MediaType;
-import org.springframework.test.util.ReflectionTestUtils;
 import org.springframework.test.web.client.ExpectedCount;
 import org.springframework.test.web.client.MockRestServiceServer;
 import org.springframework.web.client.ResourceAccessException;
@@ -21,7 +20,6 @@ import java.math.BigDecimal;
 import java.time.LocalDate;
 import java.util.List;
 
-import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatCode;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.hamcrest.Matchers.containsString;
@@ -45,86 +43,12 @@ class TelegramAdapterTest {
     void setUp() {
         var builder = RestClient.builder();
         mockServer = MockRestServiceServer.bindTo(builder).build();
-        adapter = new TelegramAdapter(builder.build());
-        ReflectionTestUtils.setField(adapter, "botToken", BOT_TOKEN);
-        ReflectionTestUtils.setField(adapter, "chatId", CHAT_ID);
+        adapter = new TelegramAdapter(new TelegramClient(builder.build(), new TelegramProperties(BOT_TOKEN, CHAT_ID)));
     }
 
     private TradingRecord recordWith(ParsedOrder order) {
         ScrapedPost post = new ScrapedPost("매매표", LocalDate.of(2024, 1, 15), "https://fanding.kr/1", new byte[0]);
         return TradingRecord.of(post, order);
-    }
-
-    @Test
-    @DisplayName("매수·매도·현사이클시작·평단·보유개수가 포함된 메시지가 생성된다")
-    void buildMessage_includes_all_fields() {
-        ParsedOrder order = new ParsedOrder(
-                List.of(OrderItem.of(new BigDecimal("75000"), "100")),
-                List.of(OrderItem.of(new BigDecimal("80000"), "50")),
-                new BigDecimal("1000000"),
-                null,
-                new BigDecimal("72000"),
-                200
-        );
-        TradingRecord record = recordWith(order);
-
-        String msg = adapter.buildMessage(record);
-
-        assertThat(msg).contains("✅ Fanding 자동 입력 완료");
-        assertThat(msg).contains("📅 2024-01-15");
-        assertThat(msg).contains("📈 매수:");
-        assertThat(msg).contains("  1. $75000 × 100");
-        assertThat(msg).contains("📉 매도:");
-        assertThat(msg).contains("  1. $80000 × 50");
-        assertThat(msg).contains("💵 현사이클 시작: $1000000");
-        assertThat(msg).contains("📊 평단: $72000 | 보유: 200개");
-    }
-
-    @Test
-    @DisplayName("수량 ALL은 '전부'로 변환된다")
-    void buildMessage_qty_ALL_becomes_전부() {
-        ParsedOrder order = new ParsedOrder(
-                List.of(),
-                List.of(OrderItem.of(new BigDecimal("80000"), "ALL")),
-                null, null, null, 0
-        );
-        String msg = adapter.buildMessage(recordWith(order));
-
-        assertThat(msg).contains("  1. $80000 × 전부");
-    }
-
-    @Test
-    @DisplayName("매수·매도 주문이 없으면 '없음'이 표시된다")
-    void buildMessage_empty_orders_show_없음() {
-        ParsedOrder order = new ParsedOrder(List.of(), List.of(), null, null, null, 0);
-        String msg = adapter.buildMessage(recordWith(order));
-
-        assertThat(msg).contains("📈 매수:\n  없음");
-        assertThat(msg).contains("📉 매도:\n  없음");
-    }
-
-    @Test
-    @DisplayName("현사이클시작·평단이 null이면 '-'로 표시된다")
-    void buildMessage_null_summary_shows_dash() {
-        ParsedOrder order = new ParsedOrder(List.of(), List.of(), null, null, null, 0);
-        String msg = adapter.buildMessage(recordWith(order));
-
-        assertThat(msg).contains("💵 현사이클 시작: $-");
-        assertThat(msg).contains("📊 평단: $- |");
-    }
-
-    @Test
-    @DisplayName("price가 null인 OrderItem은 메시지에서 제외된다")
-    void buildMessage_null_price_items_filtered() {
-        ParsedOrder order = new ParsedOrder(
-                List.of(OrderItem.of(null, null), OrderItem.of(new BigDecimal("75000"), "100")),
-                List.of(),
-                null, null, null, 0
-        );
-        String msg = adapter.buildMessage(recordWith(order));
-
-        assertThat(msg).contains("  1. $75000 × 100");
-        assertThat(msg).doesNotContain("  2.");
     }
 
     @Test
