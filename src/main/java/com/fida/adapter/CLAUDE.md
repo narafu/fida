@@ -14,7 +14,9 @@
 
 ## 아웃바운드 OCR
 
-- 구조: `GeminiClient`(HTTP 1회·오류 분류) / `GeminiResponseParser`(텍스트→DTO) / `OcrResultReconciler`(순수 보정·경고) / `GeminiVisionAdapter`(3회 재시도, 최종 결과의 경고만 알림)
+- 구조: `GeminiClient`(HTTP 1회·오류 분류, 프롬프트는 `resources/ocr/gemini-prompt.txt`) / `GeminiResponseParser`(텍스트→DTO) / `OcrResultReconciler`(순수 보정·경고) / `GeminiVisionAdapter`(3회 재시도, 최종 결과의 경고만 알림)
+- 다시 요청하면 회복될 수 있는 실패만 `RetryableOcrException`으로 던진다(JSON 형식·표 구조 오류는 즉시, 하위 타입 `GeminiUnavailableException`(503)은 60초 뒤 재요청). 그 밖의 `OcrException`은 재시도 없이 실패
+- 프롬프트는 `prompt_is_unchanged` 테스트가 해시로 고정한다. 바꾸려면 보관 이미지 재생 비교(`OcrReplayRunner`)를 먼저 돌리고 해시를 갱신한다
 - HTTP 429·`RESOURCE_EXHAUSTED`는 `OcrException("Gemini API 한도 초과 (429)")`로 분류(유료 키: 분당·지출 한도나 선불 잔액 소진) — 일반 통신 오류로 뭉개지 않는다
 - 매수·매도: `order_tables`의 헤더 라벨("매수가"/"매도가")로만 방향 결정 — 위치 기반 판단이 매도 3행을 buy로 넣은 사례(2026-11-26). 매수·매도 테이블이 각 1개가 아니면 재요청, 3회 모두 실패하면 OcrException(잘못된 방향 주문 전송 차단)
 - 보유수량은 `holding_qty`·`cumulative_qty` 두 후보로만 결정 (`resolveHoldings()`). 소수 값은 금액 오독으로 보고 제외 + 경고. 둘 다 없으면 0으로 기록하되 실제 0과 구분되도록 경고

@@ -1,6 +1,5 @@
 package com.fida.adapter.out.ocr;
 
-import com.fida.adapter.out.ocr.GeminiResponseParser.GeminiJsonParseException;
 import com.fida.application.port.output.NotifyPort;
 import com.fida.application.port.output.OcrPort;
 import com.fida.domain.exception.OcrException;
@@ -8,7 +7,6 @@ import com.fida.domain.model.ParsedOrder;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Component;
-import org.springframework.web.client.HttpServerErrorException;
 
 import java.nio.file.Path;
 
@@ -18,7 +16,7 @@ import java.nio.file.Path;
 @RequiredArgsConstructor
 class GeminiVisionAdapter implements OcrPort {
 
-    private static final int MAX_RETRIES = 3;
+    private static final int MAX_ATTEMPTS = 3;
 
     private final GeminiClient client; // Gemini 1회 호출
     private final NotifyPort notifyPort; // OCR 경고 알림 (실패 알림은 TradingRunService가 보낸다)
@@ -33,55 +31,46 @@ class GeminiVisionAdapter implements OcrPort {
 
         // 원본 이미지 보관 (Gemini 호출 전)
         Path archiveRun = archive.begin(image);
-        // 503·JSON 파싱 실패·order_tables 구조 오류는 3회 예산 안에서 재시도, 그 외 오류는 GeminiClient가 즉시 전파
-        Exception lastFailure = null;
-        // holdings 누락 의심으로 재요청한 직전 결과 — 이후 시도가 모두 실패하면 이 값을 반환
+        RetryableOcrException lastFailure = null;
+        // 보유 수량 누락이 의심되는 직전 결과 — 더 나은 응답을 얻지 못하면 이 값을 쓴다
         OcrResultReconciler.Result suspicious = null;
-        for (int attempt = 1; attempt <= MAX_RETRIES; attempt++) {
+        for (int attempt = 1; attempt <= MAX_ATTEMPTS; attempt++) {
             try {
-                String raw = client.generate(image);
-                // parse 전에 원시 응답 보관 — 파싱 실패·재요청으로 버린 응답도 남긴다
-                archive.saveResponse(archiveRun, attempt, raw);
-                var result = OcrResultReconciler.reconcile(GeminiResponseParser.parse(raw));
-                // 매수·매도 표 구조 오류는 방향이 틀린 주문으로 이어질 수 있어 채택하지 않고 즉시 재요청
-                if (result.orderTableError() != null) {
-                    lastFailure = new OcrException(result.orderTableError());
-                    log.warn("Gemini order_tables 구조 오류 (시도 {}/{}) — {}", attempt, MAX_RETRIES, result.orderTableError());
-                    continue;
+                var result = readOnce(image, archiveRun, attempt);
+                if (!result.order().hasSellWithoutHoldings()) {
+                    return accept(result);
                 }
                 // 운영 사례(2026-08-14): holdings 관련 필드를 통째로 누락한 채 SELL 주문만 파싱되는 경우가 있어,
-                // 남은 재시도가 있으면 Gemini에 다시 요청해 완전한 응답을 한 번 더 시도한다
-                if (result.order().hasSellWithoutHoldings() && attempt < MAX_RETRIES) {
-                    suspicious = result;
-                    log.warn("holdings=0인데 SELL 주문 존재 (시도 {}/{}) — Gemini 재요청", attempt, MAX_RETRIES);
-                    continue;
-                }
-                return accept(result);
-            } catch (GeminiJsonParseException e) {
-                // 응답 JSON 형식 오류는 요청마다 달라질 수 있어 남은 시도 내에서 즉시 재요청
+                // 남은 시도가 있으면 완전한 응답을 다시 요청한다
+                suspicious = result;
+                log.warn("holdings=0인데 SELL 주문 존재 (시도 {}/{})", attempt, MAX_ATTEMPTS);
+            } catch (RetryableOcrException e) {
                 lastFailure = e;
-                log.warn("Gemini JSON 파싱 실패 (시도 {}/{}) — {}", attempt, MAX_RETRIES, e.getMessage());
-            } catch (HttpServerErrorException e) {
-                // GeminiClient는 503만 그대로 전파 — 재시도 대상
-                lastFailure = e;
-                log.warn("Gemini API 503 오류 (시도 {}/{}), {}초 후 재시도", attempt, MAX_RETRIES, properties.retryDelay().toSeconds());
-                if (attempt < MAX_RETRIES) {
-                    sleepQuietly(properties.retryDelay().toMillis());
+                log.warn("Gemini 응답을 쓸 수 없음 (시도 {}/{}) — {}", attempt, MAX_ATTEMPTS, e.getMessage());
+                if (e instanceof GeminiUnavailableException && attempt < MAX_ATTEMPTS) {
+                    waitForRecovery(e);
                 }
             }
         }
 
-        // 앞서 확보한 결과가 있으면 이후 실패 유형(503·파싱)과 무관하게 우선 반환
+        // 확보한 결과가 있으면 다른 시도의 실패 유형과 무관하게 우선 반환 — 전송 여부는 도메인 검증이 정한다
         if (suspicious != null) {
-            log.warn("재요청이 모두 실패해 holdings 누락 의심 결과를 사용 — 마지막 실패: {}", lastFailure.getMessage());
+            log.warn("{}회 시도에도 holdings를 확인하지 못해 누락 의심 결과를 사용", MAX_ATTEMPTS);
             return accept(suspicious);
         }
-        // 파싱·구조 오류(OcrException)는 그대로, 503은 아래에서 감싼다
-        if (lastFailure instanceof OcrException ocrFailure) {
-            throw ocrFailure;
+        throw exhausted(lastFailure);
+    }
+
+    // 1회 판독 — 매수·매도 표 구조 오류는 방향이 틀린 주문으로 이어질 수 있어 채택하지 않고 실패로 본다
+    private OcrResultReconciler.Result readOnce(byte[] image, Path archiveRun, int attempt) {
+        String text = client.generate(image);
+        // parse 전에 원시 응답 보관 — 파싱 실패·재요청으로 버린 응답도 남긴다
+        archive.saveResponse(archiveRun, attempt, text);
+        var result = OcrResultReconciler.reconcile(GeminiResponseParser.parse(text));
+        if (result.orderTableError() != null) {
+            throw new RetryableOcrException(result.orderTableError());
         }
-        log.error("Gemini API 503 오류 {}회 재시도 후 최종 실패", MAX_RETRIES, lastFailure);
-        throw new OcrException("Gemini API 503 오류 " + MAX_RETRIES + "회 재시도 후 실패", lastFailure);
+        return result;
     }
 
     // 최종 채택한 결과의 경고만 알림 — 재요청으로 버린 시도의 경고는 로그로만 남는다
@@ -90,11 +79,19 @@ class GeminiVisionAdapter implements OcrPort {
         return result.order();
     }
 
-    private void sleepQuietly(long millis) {
+    // 중단 요청(종료 등)을 받으면 남은 시도를 포기한다
+    private void waitForRecovery(RetryableOcrException cause) {
         try {
-            Thread.sleep(millis);
-        } catch (InterruptedException ie) {
+            Thread.sleep(properties.retryDelay());
+        } catch (InterruptedException e) {
             Thread.currentThread().interrupt();
+            throw new OcrException("Gemini 재시도 대기 중 중단됨", cause);
         }
+    }
+
+    private static OcrException exhausted(RetryableOcrException lastFailure) {
+        return lastFailure instanceof GeminiUnavailableException
+                ? new OcrException("Gemini API 503 오류 " + MAX_ATTEMPTS + "회 재시도 후 실패", lastFailure.getCause())
+                : lastFailure;
     }
 }

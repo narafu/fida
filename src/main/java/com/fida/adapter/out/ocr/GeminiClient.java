@@ -4,7 +4,6 @@ import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
 import com.fida.domain.exception.OcrException;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
-import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
 import org.springframework.stereotype.Component;
 import org.springframework.web.client.HttpClientErrorException;
@@ -38,7 +37,7 @@ class GeminiClient {
     private final RestClient restClient; // Gemini HTTP 호출 (공용 빈 RestClientConfig)
     private final GeminiProperties properties;
 
-    // 응답 텍스트 반환. 503은 HttpServerErrorException 그대로 전파(재시도 대상), 그 외 오류는 OcrException — 실패 알림은 TradingRunService가 보낸다
+    // 응답 텍스트 반환. 503은 GeminiUnavailableException(재시도 대상), 그 외 오류는 재시도하지 않는 OcrException — 실패 알림은 TradingRunService가 보낸다
     String generate(byte[] image) {
         // Gemini 400 "Unable to process input image" 진단용 — 실제 전송 바이트 크기·헤더 확인
         logImageDiagnostics(image);
@@ -56,16 +55,12 @@ class GeminiClient {
             // 유료 키의 분당 한도·지출 한도 초과나 선불 잔액 소진 — 네트워크 장애가 아니므로 원인을 명확히 노출
             log.warn("Gemini API 한도 초과 (429): {}", e.getResponseBodyAsString());
             throw new OcrException("Gemini API 한도 초과 (429)", e);
+        } catch (HttpServerErrorException.ServiceUnavailable e) {
+            throw new GeminiUnavailableException(e);
         } catch (HttpServerErrorException e) {
-            if (e.getStatusCode() == HttpStatus.SERVICE_UNAVAILABLE) {
-                throw e;
-            }
-            // 503 외 서버 오류: 재시도 없이 즉시 실패
-            log.error("Gemini API 오류 ({})", e.getStatusCode(), e);
             throw new OcrException("Gemini API 오류: " + e.getStatusCode(), e);
         } catch (RestClientException e) {
-            // 네트워크 등 통신 오류: 즉시 실패. 최상위 알림에 원인이 보이도록 메시지에 포함 (API 키는 헤더라 노출 없음)
-            log.error("Gemini API 통신 오류", e);
+            // 네트워크 등 통신 오류: 즉시 실패. 실패 알림에 원인이 보이도록 메시지에 포함 (API 키는 헤더라 노출 없음)
             throw new OcrException("Gemini API 통신 오류: " + e.getMessage(), e);
         }
 

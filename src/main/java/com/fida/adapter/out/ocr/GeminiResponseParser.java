@@ -2,7 +2,6 @@ package com.fida.adapter.out.ocr;
 
 import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
 import com.fasterxml.jackson.annotation.JsonProperty;
-import com.fida.domain.exception.OcrException;
 import lombok.extern.slf4j.Slf4j;
 import tools.jackson.core.JacksonException;
 import tools.jackson.core.TokenStreamLocation;
@@ -32,13 +31,10 @@ final class GeminiResponseParser {
         // current_cycle_start 조용한 null 처리(날짜 문자열 등 숫자 변환 실패) 원인 진단용
         log.info("Gemini 원문 JSON 응답: {}", jsonStr);
         try {
-            GeminiOrderResult raw = objectMapper.readValue(jsonStr, GeminiOrderResult.class);
-            log.info(raw.toString());
-            return raw;
+            return objectMapper.readValue(jsonStr, GeminiOrderResult.class);
         } catch (JacksonException e) {
-            log.error("Gemini JSON 파싱 실패 — 원문 응답:\n{}", text, e);
             // 텔레그램 알림에서 실패 원인·위치를 바로 확인할 수 있도록 Jackson 원인을 응답 앞부분보다 먼저 노출
-            throw new GeminiJsonParseException("Gemini JSON 파싱 실패: " + describe(e)
+            throw new RetryableOcrException("Gemini JSON 파싱 실패: " + describe(e)
                     + " / 응답 앞부분: " + text.substring(0, Math.min(200, text.length())), e);
         }
     }
@@ -60,13 +56,6 @@ final class GeminiResponseParser {
         TokenStreamLocation loc = e.getLocation();
         String where = loc != null ? " (line " + loc.getLineNr() + ", column " + loc.getColumnNr() + ")" : "";
         return e.getOriginalMessage() + where;
-    }
-
-    // 응답 JSON 형식 오류 — HTTP 오류와 달리 재요청으로 회복 가능해 별도 타입으로 구분
-    static class GeminiJsonParseException extends OcrException {
-        GeminiJsonParseException(String message, Throwable cause) {
-            super(message, cause);
-        }
     }
 
     // ── Gemini 파싱 결과 JSON DTO ───────────────────────────────────

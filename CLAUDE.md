@@ -26,8 +26,8 @@
 | 규칙의 위치 | 도메인 값만으로 판정되는 규칙은 도메인 메서드로. 같은 판정을 두 곳에 쓰지 않는다 | 적용됨 |
 | 예외 | 외부 오류는 그 어댑터가 도메인 예외(`domain/exception`)로 바꾼다. 서비스는 외부 라이브러리 예외를 모른다 | 적용됨 |
 | 실패 알림 | application 한 곳에서만. 인바운드 어댑터는 아웃바운드 포트를 쓰지 않는다 | 적용됨 |
-| 설정값 | 어댑터 패키지의 `@ConfigurationProperties` record, 필수값은 `@Validated` + `@NotBlank`. `@Value` 필드 금지 | 3·4단계 |
-| 테스트 | 생성자로 값을 넣는다. `ReflectionTestUtils` 금지 | 3·4단계 |
+| 설정값 | 어댑터 패키지의 `@ConfigurationProperties` record, 필수값은 `@Validated` + `@NotBlank`. `@Value` 필드 금지. 비밀값이 있으면 `toString()`에서 가린다 | OCR 적용됨, 나머지 4단계 |
+| 테스트 | 생성자로 값을 넣는다. `ReflectionTestUtils` 금지 | OCR 적용됨, 나머지 4단계 |
 | 공개 범위 | 어댑터 패키지 안에서만 쓰는 클래스는 package-private | 단계별 |
 | 클래스 배치 | 상수 → 필드 → 공개 메서드 → 비공개 메서드 → 중첩 타입 | 단계별 |
 | 로그 | `log.error`는 예외를 마지막 인자로, `log.warn`은 메시지만. 데이터를 포맷 문자열로 쓰지 않는다 | 단계별 |

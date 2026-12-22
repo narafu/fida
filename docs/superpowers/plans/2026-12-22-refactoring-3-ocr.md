@@ -28,14 +28,14 @@
 ---
 
 ### Task 1: 프롬프트를 리소스로 옮긴다
-- [ ] 현재 `PROMPT`의 SHA-256을 고정하는 테스트를 먼저 넣고 통과를 확인한다.
-- [ ] `src/main/resources/ocr/gemini-prompt.txt`에서 읽는다. 파일 끝 개행은 읽을 때 지운다. 같은 해시로 통과, 커밋.
+- [x] 현재 `PROMPT`의 SHA-256을 고정하는 테스트를 먼저 넣고 통과를 확인한다.
+- [x] `src/main/resources/ocr/gemini-prompt.txt`에서 읽는다. 파일 끝 개행은 읽을 때 지운다. 같은 해시로 통과, 커밋.
 
 ### Task 2: 설정을 record로 받는다
-- [ ] `GeminiProperties(@NotBlank String apiKey, @DefaultValue("60s") Duration retryDelay)`, `OcrArchiveProperties(String archivePath)`. `toString()`은 키를 가린다. `@ConfigurationPropertiesScan`.
-- [ ] 빈 키면 기동 실패, 빈 보관 경로면 기동 성공 테스트. OCR 테스트의 `ReflectionTestUtils` 제거. 커밋.
+- [x] `GeminiProperties(@NotBlank String apiKey, @DefaultValue("60s") Duration retryDelay)`, `OcrArchiveProperties(String archivePath)`. `toString()`은 키를 가린다. `@ConfigurationPropertiesScan`.
+- [x] 빈 키면 기동 실패, 빈 보관 경로면 기동 성공 테스트. OCR 테스트의 `ReflectionTestUtils` 제거. 커밋.
 
 ### Task 3: 재시도 흐름을 나눈다
-- [ ] 테스트 먼저: 중단되면 1회만 호출하고 실패, 마지막 실패 종류별 문구.
-- [ ] `RetryableOcrException`(파싱·표 구조), 하위 `GeminiUnavailableException`(503)으로 나누고 어댑터 반복문을 정리한다.
-- [ ] 라벨 정규화 중복, 같은 응답을 두 번 남기는 로그, 던지기 직전의 중복 `log.error`, 데이터를 포맷 문자열로 쓰는 로그를 정리한다. 패키지 안에서만 쓰는 클래스는 package-private. `check` 통과, 커밋.
+- [x] 테스트 먼저: 중단되면 1회만 호출하고 실패, 마지막 실패 종류별 문구.
+- [x] `RetryableOcrException`(파싱·표 구조), 하위 `GeminiUnavailableException`(503)으로 나누고 어댑터 반복문을 정리한다.
+- [x] 라벨 정규화 중복, 같은 응답을 두 번 남기는 로그, 던지기 직전의 중복 `log.error`, 데이터를 포맷 문자열로 쓰는 로그를 정리한다. 패키지 안에서만 쓰는 클래스는 package-private. `check` 통과, 커밋.

@@ -10,6 +10,8 @@ import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
 import org.springframework.test.json.JsonCompareMode;
 import org.springframework.test.web.client.MockRestServiceServer;
+import org.springframework.test.web.client.ResponseCreator;
+import org.springframework.web.client.HttpServerErrorException;
 import org.springframework.web.client.RestClient;
 import tools.jackson.databind.json.JsonMapper;
 
@@ -452,5 +454,43 @@ class GeminiVisionAdapterTest {
         mockServer.verify();
         // 실패 알림은 TradingRunService 한 곳에서만 — OCR 어댑터는 보내지 않는다
         verifyNoInteractions(notifyPort);
+    }
+
+    @Test
+    @DisplayName("503 대기 중 중단되면 다시 요청하지 않고 중단 신호를 보존한 채 실패한다")
+    void analyze_stops_without_retry_when_interrupted() {
+        adapter = adapterWith(Duration.ofMinutes(1));
+        mockServer.expect(requestTo(GEMINI_ENDPOINT))
+                .andRespond(withStatus(HttpStatus.SERVICE_UNAVAILABLE));
+
+        Thread.currentThread().interrupt();
+        assertThatThrownBy(() -> adapter.analyze(new byte[]{1}))
+                .isInstanceOf(OcrException.class)
+                .hasMessageContaining("중단");
+
+        assertThat(Thread.interrupted()).isTrue(); // 읽으면서 해제해 다른 테스트에 번지지 않게 한다
+        mockServer.verify(); // 1회만 호출
+    }
+
+    @Test
+    @DisplayName("실패 종류가 섞이면 마지막 실패의 사유로 알린다")
+    void analyze_reports_last_failure_reason() {
+        expectFailures(withStatus(HttpStatus.SERVICE_UNAVAILABLE), withSuccess(envelope("order-tables-duplicate-buy"), MediaType.APPLICATION_JSON),
+                withSuccess(envelope("invalid-comma"), MediaType.APPLICATION_JSON));
+        assertThatThrownBy(() -> adapter.analyze(new byte[]{1}))
+                .hasMessageStartingWith("Gemini JSON 파싱 실패: ");
+
+        mockServer.reset();
+        expectFailures(withSuccess(envelope("invalid-comma"), MediaType.APPLICATION_JSON),
+                withSuccess(envelope("order-tables-duplicate-buy"), MediaType.APPLICATION_JSON), withStatus(HttpStatus.SERVICE_UNAVAILABLE));
+        assertThatThrownBy(() -> adapter.analyze(new byte[]{1}))
+                .hasMessage("Gemini API 503 오류 3회 재시도 후 실패")
+                .hasCauseInstanceOf(HttpServerErrorException.ServiceUnavailable.class);
+    }
+
+    private void expectFailures(ResponseCreator... responses) {
+        for (var response : responses) {
+            mockServer.expect(requestTo(GEMINI_ENDPOINT)).andRespond(response);
+        }
     }
 }
