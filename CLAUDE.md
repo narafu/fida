@@ -38,7 +38,7 @@
 Java 25 툴체인·Gradle 9.9 래퍼. JDK 25로 실행한다(기본 JDK가 다르면 앞에 `JAVA_HOME=$(/usr/libexec/java_home -v 25)`).
 
 ```bash
-bash gradlew build                                                            # 컴파일 + 테스트 + JAR
+bash gradlew build                                                            # 컴파일 + 테스트 + Spotless 검사 + JAR
 bash gradlew test --tests "com.fida.architecture.HexagonalArchitectureTest"   # 아키텍처 규칙만
 bash gradlew spotlessApply                                                    # import 순서·공백 자동 정리
 bash gradlew bootRun --args='--spring.profiles.active=local'                  # 로컬 실행
