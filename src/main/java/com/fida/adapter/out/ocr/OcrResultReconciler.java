@@ -38,7 +38,8 @@ final class OcrResultReconciler {
 
     static Result reconcile(GeminiOrderResult raw) {
         List<String> warnings = new ArrayList<>(); // 호출자가 알림으로 보낼 경고
-        int holdings = resolveHoldings(raw, warnings);
+        Integer readHoldings = resolveHoldings(raw, warnings);
+        int holdings = readHoldings != null ? readHoldings : 0;
         BigDecimal currentCycleStart = resolveCurrentCycleStart(raw);
         BigDecimal avgPrice = (holdings == 0) ? null : raw.avgPrice();
         // 헤더 라벨로 매수·매도 표를 구분 — 구조가 어긋나면 방향이 틀린 주문을 막기 위해 오류만 전달
@@ -52,7 +53,7 @@ final class OcrResultReconciler {
                     + ") — \"현사이클 시작\"/\"시즌 시작원금\" 혼동 파싱 가능성, KISTA 값 확인 필요");
         }
         // 운영 사례(2026-07-30): 이미지 숫자 자체를 오판독해 현사이클 시작이 실제보다 10배 가까이 크게 나온 사례 재발 감지
-        String implausibleCycleStart = checkCycleStart(raw, warnings, currentCycleStart, holdings, avgPrice);
+        String implausibleCycleStart = checkCycleStart(raw, warnings, currentCycleStart, readHoldings, avgPrice);
 
         ParsedOrder order = new ParsedOrder(buyOrders, sellOrders, currentCycleStart,
                 resolveCurrentCycleRealizedPnl(raw, warnings), avgPrice, holdings);
@@ -111,7 +112,8 @@ final class OcrResultReconciler {
         return text.replaceAll("\\s+", "");
     }
 
-    private static int resolveHoldings(GeminiOrderResult raw, List<String> warnings) {
+    // 믿을 수 있는 보유 수량 — 읽지 못했으면 null(실제 0과 구분)
+    private static Integer resolveHoldings(GeminiOrderResult raw, List<String> warnings) {
         // 이미지의 명시적 누적개수를 우선해 매수개수를 holding_qty로 오인식한 결과를 차단한다.
         // 단, 운영 사례(2026-08-21): "누적개수" 표 자체가 없는 이미지에서 Gemini가 누적실현수익 등
         // 엉뚱한 숫자를 cumulative_qty로 환각 응답한 사례 발견 — 두 값이 10배 이상 벌어지면 신뢰할 수 없는
@@ -138,13 +140,17 @@ final class OcrResultReconciler {
             // 0으로 기록되면 알림·KISTA에선 실제 0과 구분되지 않는다 — 매도 주문이 있으면 검증에서 막히고, 없으면 경고로 알린다
             warn(warnings, "보유 수량을 읽지 못함(holding_qty·cumulative_qty 모두 없음) — 0으로 기록, KISTA 보유 수량 확인 필요");
         }
-        return isPositive(holdingQty) ? holdingQty : 0;
+        return holdingQty != null ? holdingQty : cumulativeQty;
     }
 
     // 운영 사례(2026-08-21·09-21·09-28): "누적실현수익 $4,347.11" 같은 금액이 수량 필드로 들어옴 —
     // 소수 부분이 있는 값은 개수일 수 없으므로 수량 후보에서 제외한다
     private static Integer toQuantity(List<String> warnings, BigDecimal value, String field) {
         if (value == null) {
+            return null;
+        }
+        if (value.signum() < 0) {
+            warn(warnings, "OCR 수량 필드 " + field + "=" + value.toPlainString() + " — 음수라 수량 후보에서 제외");
             return null;
         }
         try {
@@ -174,14 +180,14 @@ final class OcrResultReconciler {
 
     // 추정치와 크게 어긋나면 전송을 막을 사유를 돌려준다 — KISTA에는 처음 저장된 값이 남아 나중에 고쳐 보낼 수 없다
     private static String checkCycleStart(GeminiOrderResult raw, List<String> warnings,
-                                          BigDecimal currentCycleStart, int holdings, BigDecimal avgPrice) {
+                                          BigDecimal currentCycleStart, Integer readHoldings, BigDecimal avgPrice) {
         if (currentCycleStart == null) {
             return null;
         }
         BigDecimal cashBalance = findRowValue(raw.capitalRows(), "잔금");
         // 잔금 표를 못 읽은 경우(우측 자금 표 전체 누락 등) 시즌 시작원금을 대체 기준선으로 사용
         BigDecimal expected = cashBalance != null
-                ? cashBalance.add(avgPrice != null ? avgPrice.multiply(BigDecimal.valueOf(holdings)) : BigDecimal.ZERO)
+                ? cashBalance.add(avgPrice != null ? avgPrice.multiply(BigDecimal.valueOf(readHoldings)) : BigDecimal.ZERO)
                 : raw.seasonStartCapital();
         if (expected == null || expected.compareTo(BigDecimal.ZERO) <= 0) {
             return null;
@@ -194,18 +200,21 @@ final class OcrResultReconciler {
         }
         String basisLabel = cashBalance != null ? "잔금+보유평가액 추정치" : "시즌 시작원금 기준(잔금 미확보)";
         String reason = "OCR current_cycle_start 이상치 의심: current_cycle_start=" + currentCycleStart
-                    + ", " + basisLabel + "=" + expected + " (비율=" + ratio + ") — 이미지 오판독 가능성, KISTA 값 확인 필요";
+                    + ", " + basisLabel + "=" + expected + " (비율=" + ratio + ") — 이미지 오판독 가능성, ";
         // 보유 수량이나 평단을 못 읽으면 추정치가 실제보다 작다 — 정상 금액도 커 보일 수 있어 막지 않고 경고만 한다
-        if (tooLarge && cashBalance != null && !isHoldingsValueKnown(raw, holdings, avgPrice)) {
-            warn(warnings, reason);
+        if (tooLarge && cashBalance != null && !isHoldingsValueKnown(readHoldings, avgPrice)) {
+            warn(warnings, reason + "KISTA 값 확인 필요");
             return null;
         }
         log.warn("{}", reason);
-        return reason;
+        return reason + "이미지와 금액 대조 필요"; // 전송을 막으므로 KISTA에는 확인할 값이 없다
     }
 
-    private static boolean isHoldingsValueKnown(GeminiOrderResult raw, int holdings, BigDecimal avgPrice) {
-        return holdings > 0 ? avgPrice != null : raw.holdingQty() != null || raw.cumulativeQty() != null;
+    private static boolean isHoldingsValueKnown(Integer readHoldings, BigDecimal avgPrice) {
+        if (readHoldings == null) {
+            return false;
+        }
+        return readHoldings == 0 || (avgPrice != null && avgPrice.signum() > 0);
     }
 
     private static BigDecimal resolveCurrentCycleRealizedPnl(GeminiOrderResult raw, List<String> warnings) {

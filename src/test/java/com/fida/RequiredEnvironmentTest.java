@@ -10,6 +10,7 @@ import org.springframework.boot.context.properties.EnableConfigurationProperties
 import org.springframework.boot.test.context.ConfigDataApplicationContextInitializer;
 import org.springframework.boot.test.context.runner.ApplicationContextRunner;
 import org.springframework.context.annotation.Configuration;
+import org.springframework.core.env.StandardEnvironment;
 
 import java.util.LinkedHashMap;
 import java.util.Map;
@@ -68,6 +69,9 @@ class RequiredEnvironmentTest {
     private static ApplicationContextRunner runnerWith(Map<String, String> variables) {
         return new ApplicationContextRunner()
                 .withUserConfiguration(ScanConfig.class)
+                // 셸에 export된 변수가 "없음" 사례를 채우지 않게 한다
+                .withInitializer(context -> context.getEnvironment().getPropertySources()
+                        .remove(StandardEnvironment.SYSTEM_ENVIRONMENT_PROPERTY_SOURCE_NAME))
                 .withInitializer(new ConfigDataApplicationContextInitializer())
                 .withPropertyValues(variables.entrySet().stream()
                         .map(variable -> variable.getKey() + "=" + variable.getValue())

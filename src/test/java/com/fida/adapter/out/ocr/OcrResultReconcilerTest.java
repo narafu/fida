@@ -263,7 +263,8 @@ class OcrResultReconcilerTest {
     }
 
     @ParameterizedTest
-    @ValueSource(strings = {"cycle-start-basis-without-avg-price", "cycle-start-basis-without-holdings"})
+    @ValueSource(strings = {"cycle-start-basis-without-avg-price", "cycle-start-basis-without-holdings",
+            "cycle-start-basis-decimal-cumulative", "cycle-start-basis-negative-holdings", "cycle-start-basis-zero-avg-price"})
     @DisplayName("평단이나 보유 수량을 못 읽어 추정치가 실제보다 작을 수 있으면 막지 않고 경고만 한다")
     void reconcile_only_warns_when_estimate_is_incomplete(String fixture) {
         // 잔금 1934.92만으로 추정하면 정상 값 14533.6도 7.5배로 보인다
@@ -271,6 +272,12 @@ class OcrResultReconcilerTest {
 
         assertThat(reconciled.implausibleCycleStart()).isNull();
         assertThat(reconciled.warnings()).filteredOn(w -> w.contains("current_cycle_start 이상치 의심")).hasSize(1);
+    }
+
+    @Test
+    @DisplayName("보유 수량이 음수로 읽히면 버리고 누적개수를 쓴다")
+    void reconcile_ignores_negative_holdings() {
+        assertThat(reconcile("negative-holdings-with-cumulative").order().holdings()).isEqualTo(91);
     }
 
     // 운영 사례(2026-08-14): 요약줄 "현사이클시작 | 7/10"이 710으로 읽혀 현사이클 시작 값으로 기록됨

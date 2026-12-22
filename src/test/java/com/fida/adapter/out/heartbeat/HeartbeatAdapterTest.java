@@ -3,11 +3,15 @@ package com.fida.adapter.out.heartbeat;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.ExtendWith;
+import org.springframework.boot.test.system.CapturedOutput;
+import org.springframework.boot.test.system.OutputCaptureExtension;
 import org.springframework.http.HttpMethod;
 import org.springframework.test.web.client.MockRestServiceServer;
 import org.springframework.web.client.ResourceAccessException;
 import org.springframework.web.client.RestClient;
 
+import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatCode;
 import static org.springframework.test.web.client.match.MockRestRequestMatchers.method;
 import static org.springframework.test.web.client.match.MockRestRequestMatchers.requestTo;
@@ -81,5 +85,18 @@ class HeartbeatAdapterTest {
         mockServer.expect(requestTo(HEARTBEAT_URL)).andRespond(withServerError());
 
         assertThatCode(() -> adapter.ping()).doesNotThrowAnyException();
+    }
+
+    @Test
+    @ExtendWith(OutputCaptureExtension.class)
+    @DisplayName("핑 실패 로그에 주소를 남기지 않는다")
+    void ping_failureLog_masksUrl(CapturedOutput output) {
+        mockServer.expect(requestTo(HEARTBEAT_URL)).andRespond(request -> {
+            throw new ResourceAccessException("I/O error on GET request for \"" + HEARTBEAT_URL + "\"");
+        });
+
+        adapterWith(HEARTBEAT_URL).ping();
+
+        assertThat(output).contains("heartbeat 핑 실패").doesNotContain("test-uuid");
     }
 }

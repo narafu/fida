@@ -92,7 +92,11 @@ class TradingPipeline {
         lastRun = new RunState.PartiallyFailed(today, record, EnumSet.copyOf(failures.keySet()));
         var errors = failures.values().iterator();
         var first = errors.next();
-        errors.forEachRemaining(first::addSuppressed);
+        errors.forEachRemaining(error -> {
+            if (error != first) { // 같은 인스턴스를 자기 자신에 붙이면 예외가 나 원래 오류가 가려진다
+                first.addSuppressed(error);
+            }
+        });
         switch (first) {
             case Error error -> throw error;
             default -> throw (RuntimeException) first; // 위 catch가 두 종류만 담는다

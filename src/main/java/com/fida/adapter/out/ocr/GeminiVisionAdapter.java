@@ -78,7 +78,8 @@ class GeminiVisionAdapter implements OcrPort {
     private ParsedOrder accept(OcrResultReconciler.Result result) {
         result.warnings().forEach(notifyPort::notifyOcrWarning);
         // 같은 이미지는 다시 물어도 거의 같은 답이라 바로 재요청하지 않는다 — 실행 실패로 전파해 07:20에 전체를 다시 탄다
-        if (result.implausibleCycleStart() != null) {
+        // 보유 수량 누락 의심 결과는 도메인 검증이 막는다 — 여기서 던지면 진짜 원인이 금액 이상으로 가려진다
+        if (result.implausibleCycleStart() != null && !result.order().hasSellWithoutHoldings()) {
             throw new OcrValidationException(result.implausibleCycleStart());
         }
         return result.order();

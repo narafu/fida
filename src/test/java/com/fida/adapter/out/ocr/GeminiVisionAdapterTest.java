@@ -531,6 +531,18 @@ class GeminiVisionAdapterTest {
         verifyNoInteractions(notifyPort); // 사유는 실패 알림 한 건으로 나간다
     }
 
+    @Test
+    @DisplayName("보유 수량 누락 의심 결과는 금액 이상으로 던지지 않고 도메인 검증에 맡긴다 — 진짜 원인이 가려지지 않게")
+    void analyze_leaves_missing_holdings_to_domain_validation() {
+        for (int i = 0; i < 3; i++) {
+            expectResponses(withSuccess(envelope("cycle-start-implausible-sell-without-holdings"), MediaType.APPLICATION_JSON));
+        }
+
+        var order = adapter.analyze(new byte[]{1});
+
+        assertThatThrownBy(order::requireSubmittable).hasMessageContaining("holdings=0인데 SELL");
+    }
+
     private void expectResponses(ResponseCreator... responses) {
         for (var response : responses) {
             mockServer.expect(requestTo(GEMINI_ENDPOINT)).andRespond(response);

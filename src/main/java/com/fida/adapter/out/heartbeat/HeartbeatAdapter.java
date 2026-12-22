@@ -23,7 +23,8 @@ class HeartbeatAdapter implements HeartbeatPort {
             log.info("heartbeat 핑 완료");
         } catch (Exception e) {
             // 핑 실패는 매매 흐름에 영향 없어야 함 — 로그만 남기고 삼킴
-            log.warn("heartbeat 핑 실패: {}", e.getMessage());
+            // 오류 메시지에 핑 주소가 들어 있어 가린다
+            log.warn("heartbeat 핑 실패: {}", String.valueOf(e.getMessage()).replace(properties.url(), "***"));
         }
     }
 }

@@ -329,6 +329,18 @@ class TradingPipelineTest {
     }
 
     @Test
+    @DisplayName("두 단계가 같은 예외 인스턴스를 던져도 원래 예외를 전파한다")
+    void same_exception_instance_from_both_steps() {
+        when(scraperPort.scrape()).thenReturn(samplePost);
+        when(ocrPort.analyze(any())).thenReturn(sampleOrder);
+        var shared = new IllegalStateException("shared"); // JVM은 일부 Error 인스턴스를 재사용한다
+        doThrow(shared).when(notifyPort).notify(any());
+        when(kistaPort.sendOrders(any())).thenThrow(shared);
+
+        assertThatThrownBy(pipeline(RUN_DAY)::process).isSameAs(shared);
+    }
+
+    @Test
     @DisplayName("재시도에서도 실패하면 그 단계의 예외를 다시 던지고, 성공한 단계는 반복하지 않는다")
     void retry_rethrows_when_failed_step_fails_again() {
         when(scraperPort.scrape()).thenReturn(samplePost);
