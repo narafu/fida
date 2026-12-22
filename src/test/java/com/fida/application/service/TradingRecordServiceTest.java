@@ -1,5 +1,9 @@
 package com.fida.application.service;
 
+import com.fida.application.port.output.KistaPort;
+import com.fida.application.port.output.NotifyPort;
+import com.fida.application.port.output.OcrPort;
+import com.fida.application.port.output.ScraperPort;
 import com.fida.domain.exception.KistaException;
 import com.fida.domain.exception.OcrException;
 import com.fida.domain.exception.OcrValidationException;
@@ -10,10 +14,6 @@ import com.fida.domain.model.OrderItem;
 import com.fida.domain.model.ParsedOrder;
 import com.fida.domain.model.ScrapedPost;
 import com.fida.domain.model.TradingRecord;
-import com.fida.domain.port.out.KistaPort;
-import com.fida.domain.port.out.NotifyPort;
-import com.fida.domain.port.out.OcrPort;
-import com.fida.domain.port.out.ScraperPort;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;

@@ -36,12 +36,12 @@ class HexagonalArchitectureTest {
     }
 
     @Test
-    @DisplayName("인바운드 어댑터는 application 레이어 구현체에 직접 의존하지 않는다")
-    void inbound_adapters_must_not_depend_on_application_layer() {
+    @DisplayName("인바운드 어댑터는 application 서비스 구현체에 직접 의존하지 않는다 — UseCase 포트를 쓴다")
+    void inbound_adapters_must_not_depend_on_application_services() {
         ArchRule rule = noClasses()
                 .that().resideInAPackage("com.fida.adapter.in..")
                 .should().dependOnClassesThat()
-                .resideInAPackage("com.fida.application..");
+                .resideInAPackage("com.fida.application.service..");
         rule.check(classes);
     }
 
@@ -91,5 +91,16 @@ class HexagonalArchitectureTest {
                 .and().haveSimpleNameEndingWith("Service")
                 .should().beAnnotatedWith(org.springframework.stereotype.Service.class);
         rule.check(classes);
+    }
+
+    @Test
+    @DisplayName("UseCase는 application.port.input, Port는 application.port.output에 둔다")
+    void ports_must_reside_in_application_port_packages() {
+        classes().that().haveSimpleNameEndingWith("UseCase")
+                .should().resideInAPackage("com.fida.application.port.input")
+                .check(classes);
+        classes().that().haveSimpleNameEndingWith("Port")
+                .should().resideInAPackage("com.fida.application.port.output")
+                .check(classes);
     }
 }

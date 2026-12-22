@@ -1,11 +1,11 @@
 package com.fida.adapter.in.web;
 
+import com.fida.application.port.output.NotifyPort;
 import com.fida.domain.exception.KistaException;
 import com.fida.domain.exception.NotifyException;
 import com.fida.domain.exception.OcrException;
 import com.fida.domain.exception.OcrValidationException;
 import com.fida.domain.exception.StalePostException;
-import com.fida.domain.port.out.NotifyPort;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.springframework.http.HttpMethod;

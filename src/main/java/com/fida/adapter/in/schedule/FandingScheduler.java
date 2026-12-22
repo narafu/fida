@@ -1,8 +1,8 @@
 package com.fida.adapter.in.schedule;
 
-import com.fida.domain.port.in.ProcessTradingRecordUseCase;
-import com.fida.domain.port.out.HeartbeatPort;
-import com.fida.domain.port.out.NotifyPort;
+import com.fida.application.port.input.ProcessTradingRecordUseCase;
+import com.fida.application.port.output.HeartbeatPort;
+import com.fida.application.port.output.NotifyPort;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;

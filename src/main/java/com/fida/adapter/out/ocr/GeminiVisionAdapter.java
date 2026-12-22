@@ -1,10 +1,10 @@
 package com.fida.adapter.out.ocr;
 
 import com.fida.adapter.out.ocr.GeminiResponseParser.GeminiJsonParseException;
+import com.fida.application.port.output.NotifyPort;
+import com.fida.application.port.output.OcrPort;
 import com.fida.domain.exception.OcrException;
 import com.fida.domain.model.ParsedOrder;
-import com.fida.domain.port.out.NotifyPort;
-import com.fida.domain.port.out.OcrPort;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Component;

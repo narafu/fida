@@ -1,6 +1,6 @@
 package com.fida.adapter.in.web;
 
-import com.fida.domain.port.in.ProcessTradingRecordUseCase;
+import com.fida.application.port.input.ProcessTradingRecordUseCase;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.responses.ApiResponse;
 import io.swagger.v3.oas.annotations.tags.Tag;

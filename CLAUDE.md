@@ -22,7 +22,7 @@
 
 | 항목 | 규약 | 적용 |
 |---|---|---|
-| 포트 위치 | `application/port/input`(UseCase), `application/port/output`(`*Port`). 구현이 하나여도 외부 시스템 경계라 유지(kista-api와 다른 점) | 1단계(옮기기 전까지 새 포트도 `domain/port`) |
+| 포트 위치 | `application/port/input`(UseCase), `application/port/output`(`*Port`). 구현이 하나여도 외부 시스템 경계라 유지(kista-api와 다른 점) | 적용됨 |
 | 규칙의 위치 | 도메인 값만으로 판정되는 규칙은 도메인 메서드로. 같은 판정을 두 곳에 쓰지 않는다 | 1단계 |
 | 예외 | 외부 오류는 그 어댑터가 도메인 예외(`domain/exception`)로 바꾼다. 서비스는 외부 라이브러리 예외를 모른다 | 2단계 |
 | 실패 알림 | application 한 곳에서만. 인바운드 어댑터는 아웃바운드 포트를 쓰지 않는다 | 2단계(그 전까지 Key Constraints의 현행 규칙) |
@@ -51,7 +51,7 @@ Hexagonal Architecture — ArchUnit 테스트로 의존성 방향(`adapter → a
 
 ```
 domain/model/         ← 외부 의존성 0 (Spring 어노테이션 금지), record 사용
-domain/port/in|out/   ← UseCase / 외부 연동 포트
+application/port/     ← input(UseCase) / output(외부 연동 *Port)
 application/service/  ← UseCase 구현체 (@Service만 허용, adapter 직접 참조 금지)
 adapter/in/           ← schedule(FandingScheduler), web(FidaOrderController 등)
 adapter/out/          ← scraper, ocr, notify, kista, heartbeat (서로 직접 의존 금지 — 포트 경유)

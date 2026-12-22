@@ -1,8 +1,8 @@
 package com.fida.adapter.out.scraper;
 
+import com.fida.application.port.output.ScraperPort;
 import com.fida.domain.exception.ScraperException;
 import com.fida.domain.model.ScrapedPost;
-import com.fida.domain.port.out.ScraperPort;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Value;

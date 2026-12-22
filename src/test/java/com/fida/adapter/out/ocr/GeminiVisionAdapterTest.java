@@ -1,8 +1,8 @@
 package com.fida.adapter.out.ocr;
 
+import com.fida.application.port.output.NotifyPort;
 import com.fida.domain.exception.OcrException;
 import com.fida.domain.model.ParsedOrder;
-import com.fida.domain.port.out.NotifyPort;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;

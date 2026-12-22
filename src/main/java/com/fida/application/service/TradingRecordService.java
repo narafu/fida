@@ -1,14 +1,14 @@
 package com.fida.application.service;
 
+import com.fida.application.port.input.ProcessTradingRecordUseCase;
+import com.fida.application.port.output.KistaPort;
+import com.fida.application.port.output.NotifyPort;
+import com.fida.application.port.output.OcrPort;
+import com.fida.application.port.output.ScraperPort;
 import com.fida.domain.exception.KistaException;
 import com.fida.domain.model.KistaSendResult;
 import com.fida.domain.model.ScrapedPost;
 import com.fida.domain.model.TradingRecord;
-import com.fida.domain.port.in.ProcessTradingRecordUseCase;
-import com.fida.domain.port.out.KistaPort;
-import com.fida.domain.port.out.NotifyPort;
-import com.fida.domain.port.out.OcrPort;
-import com.fida.domain.port.out.ScraperPort;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
