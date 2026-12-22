@@ -184,37 +184,65 @@ final class OcrResultReconciler {
         if (currentCycleStart == null) {
             return null;
         }
+        String seasonMismatch = describeMismatch(currentCycleStart, raw.seasonStartCapital(), "시즌 시작원금");
+        BigDecimal estimate = estimateCapital(raw, readHoldings, avgPrice);
+        // 잔금을 못 읽은 경우(우측 자금 표 전체 누락 등) 시즌 시작원금을 대체 기준선으로 사용
+        if (!isPositive(estimate)) {
+            if (!isPositive(raw.seasonStartCapital())) {
+                warn(warnings, "current_cycle_start=" + currentCycleStart
+                        + " 금액을 검증하지 못함(잔금·시즌 시작원금 모두 없음) — KISTA 값 확인 필요");
+            }
+            return block(seasonMismatch);
+        }
+        String mismatch = describeMismatch(currentCycleStart, estimate, "잔금+보유평가액 추정치");
+        // 보유 수량이나 평단을 못 읽으면 추정치가 실제보다 작아 정상 금액도 커 보인다 — 시즌 시작원금과도 어긋날 때만 막는다
+        boolean mayBeUnderestimated = !isHoldingsValueKnown(readHoldings, avgPrice)
+                && currentCycleStart.compareTo(estimate) > 0;
+        if (mismatch != null && mayBeUnderestimated) {
+            if (seasonMismatch == null) {
+                warn(warnings, mismatch + "KISTA 값 확인 필요");
+            }
+            return block(seasonMismatch);
+        }
+        return block(mismatch);
+    }
+
+    // 잔금 + 보유평가액(평단 기준) — 잔금을 못 읽었으면 null
+    private static BigDecimal estimateCapital(GeminiOrderResult raw, Integer readHoldings, BigDecimal avgPrice) {
         BigDecimal cashBalance = findRowValue(raw.capitalRows(), "잔금");
-        // 잔금 표를 못 읽은 경우(우측 자금 표 전체 누락 등) 시즌 시작원금을 대체 기준선으로 사용
-        BigDecimal expected = cashBalance != null
-                ? cashBalance.add(avgPrice != null ? avgPrice.multiply(BigDecimal.valueOf(readHoldings)) : BigDecimal.ZERO)
-                : raw.seasonStartCapital();
-        if (expected == null || expected.compareTo(BigDecimal.ZERO) <= 0) {
+        if (cashBalance == null || avgPrice == null) {
+            return cashBalance;
+        }
+        return cashBalance.add(avgPrice.multiply(BigDecimal.valueOf(readHoldings)));
+    }
+
+    // 기준 금액의 허용 배율을 벗어났을 때의 설명 — 정상이거나 기준 금액이 없으면 null
+    private static String describeMismatch(BigDecimal currentCycleStart, BigDecimal basis, String basisLabel) {
+        if (!isPositive(basis)) {
             return null;
         }
-        BigDecimal ratio = currentCycleStart.divide(expected, 4, RoundingMode.HALF_UP);
-        boolean tooLarge = ratio.compareTo(CURRENT_CYCLE_START_RATIO_MAX) > 0;
-        boolean tooSmall = ratio.compareTo(CURRENT_CYCLE_START_RATIO_MIN) < 0;
-        if (!tooLarge && !tooSmall) {
+        BigDecimal ratio = currentCycleStart.divide(basis, 4, RoundingMode.HALF_UP);
+        if (ratio.compareTo(CURRENT_CYCLE_START_RATIO_MAX) <= 0 && ratio.compareTo(CURRENT_CYCLE_START_RATIO_MIN) >= 0) {
             return null;
         }
-        String basisLabel = cashBalance != null ? "잔금+보유평가액 추정치" : "시즌 시작원금 기준(잔금 미확보)";
-        String reason = "OCR current_cycle_start 이상치 의심: current_cycle_start=" + currentCycleStart
-                    + ", " + basisLabel + "=" + expected + " (비율=" + ratio + ") — 이미지 오판독 가능성, ";
-        // 보유 수량이나 평단을 못 읽으면 추정치가 실제보다 작다 — 정상 금액도 커 보일 수 있어 막지 않고 경고만 한다
-        if (tooLarge && cashBalance != null && !isHoldingsValueKnown(readHoldings, avgPrice)) {
-            warn(warnings, reason + "KISTA 값 확인 필요");
+        return "OCR current_cycle_start 이상치 의심: current_cycle_start=" + currentCycleStart
+                + ", " + basisLabel + "=" + basis + " (비율=" + ratio + ") — 이미지 오판독 가능성, ";
+    }
+
+    private static String block(String mismatch) {
+        if (mismatch == null) {
             return null;
         }
+        String reason = mismatch + "이미지와 금액 대조 필요"; // 전송을 막으므로 KISTA에는 확인할 값이 없다
         log.warn("{}", reason);
-        return reason + "이미지와 금액 대조 필요"; // 전송을 막으므로 KISTA에는 확인할 값이 없다
+        return reason;
     }
 
     private static boolean isHoldingsValueKnown(Integer readHoldings, BigDecimal avgPrice) {
         if (readHoldings == null) {
             return false;
         }
-        return readHoldings == 0 || (avgPrice != null && avgPrice.signum() > 0);
+        return readHoldings == 0 || isPositive(avgPrice);
     }
 
     private static BigDecimal resolveCurrentCycleRealizedPnl(GeminiOrderResult raw, List<String> warnings) {
@@ -250,6 +278,10 @@ final class OcrResultReconciler {
 
     private static boolean isPositive(Integer value) {
         return value != null && value > 0;
+    }
+
+    private static boolean isPositive(BigDecimal value) {
+        return value != null && value.signum() > 0;
     }
 
     private static boolean isMagnitudeMismatch(int a, int b) {
