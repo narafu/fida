@@ -28,6 +28,7 @@ import java.time.ZonedDateTime;
 import java.util.List;
 import java.util.UUID;
 
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.ArgumentMatchers.isA;
@@ -172,6 +173,27 @@ class KistaFailureRetryTest {
         verify(scraper, times(1)).scrape();
         verify(notify, times(1)).notify(any());
         verify(kista, times(1)).sendOrders(any());
+        verify(heartbeat, times(1)).ping();
+    }
+
+    @Test
+    @DisplayName("재시도 대기 중이던 수동 실행이 KISTA에서 실패하면 재시도가 이어서 KISTA 전송만 다시 한다")
+    void retry_after_failed_overlapping_manual_run_resends_only_kista() throws Exception {
+        var retry = new Thread(service::retryScheduled);
+        when(kista.sendOrders(any())).thenAnswer(invocation -> {
+            // 수동 실행이 KISTA로 보내는 도중에 07:20 재시도가 시작되고, 수동 실행은 실패로 끝난다
+            retry.start();
+            retry.join(200);
+            throw new KistaException("Read timed out", null);
+        }).thenReturn(new KistaSendResult.Saved(UUID.fromString("550e8400-e29b-41d4-a716-446655440000")));
+
+        assertThatThrownBy(service::runManually).isInstanceOf(KistaException.class);
+        retry.join(5000);
+
+        verify(scraper, times(1)).scrape();
+        verify(notify, times(1)).notify(any());
+        verify(kista, times(2)).sendOrders(any());
+        verify(notify, never()).notifyApplicationFailure(eq("FIDA scheduler 재시도"), any());
         verify(heartbeat, times(1)).ping();
     }
 }

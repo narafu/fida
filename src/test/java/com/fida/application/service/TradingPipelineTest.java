@@ -153,7 +153,7 @@ class TradingPipelineTest {
     }
 
     @Test
-    @DisplayName("KISTA 전송 실패 시 서비스는 알림을 보내지 않는다 — 실패 알림은 호출 최상위에서 한 번만")
+    @DisplayName("KISTA 전송 실패 시 서비스는 알림을 보내지 않는다 — 실패 알림은 TradingRunService에서 한 번만")
     void process_does_not_notify_when_sendOrders_throws() {
         when(scraperPort.scrape()).thenReturn(samplePost);
         when(ocrPort.analyze(any())).thenReturn(sampleOrder);
@@ -209,7 +209,7 @@ class TradingPipelineTest {
                 .isInstanceOf(OcrValidationException.class)
                 .hasMessageContaining("가격·수량");
 
-        // 일부만 반영된 상태를 남기지 않는다 — 실패 알림은 호출 최상위가 보낸다
+        // 일부만 반영된 상태를 남기지 않는다 — 실패 알림은 TradingRunService가 보낸다
         verifyNoInteractions(notifyPort, kistaPort);
     }
 

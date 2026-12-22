@@ -134,10 +134,30 @@ class TradingRunServiceTest {
     }
 
     @Test
-    @DisplayName("다른 실행이 진행 중이면 재시도도 돌지 않고 실패로 알린다")
-    void retry_is_rejected_while_running() throws Exception {
+    @DisplayName("다른 실행이 진행 중이면 재시도는 거절되지 않고 끝나기를 기다렸다가 돈다")
+    void retry_waits_for_running_execution() throws Exception {
+        var retry = new CompletableFuture<?>[1];
         whileAnotherRunIsInProgress(() -> {
+            retry[0] = startInBackgroundUntilWaiting(service::retryScheduled);
+            verify(pipeline, never()).retryFailedSteps();
+        });
+
+        retry[0].get(5, TimeUnit.SECONDS);
+
+        InOrder order = inOrder(pipeline, heartbeat);
+        order.verify(pipeline).process();
+        order.verify(pipeline).retryFailedSteps();
+        order.verify(heartbeat).ping();
+        verifyNoInteractions(notify);
+    }
+
+    @Test
+    @DisplayName("기다리던 재시도가 중단되면 돌지 않고 실패로 알린다")
+    void interrupted_retry_is_reported() throws Exception {
+        whileAnotherRunIsInProgress(() -> {
+            Thread.currentThread().interrupt();
             service.retryScheduled();
+            assertThat(Thread.interrupted()).isTrue(); // 중단 신호를 보존한다 (읽으면서 해제)
             verify(notify).notifyApplicationFailure(eq("FIDA scheduler 재시도"), isA(RunInProgressException.class));
         });
 
@@ -173,5 +193,24 @@ class TradingRunServiceTest {
             release.countDown();
         }
         running.get(5, TimeUnit.SECONDS);
+    }
+
+    // 백그라운드에서 시작하고, 앞 실행을 기다리며 멈출 때까지 지켜본다
+    private static CompletableFuture<?> startInBackgroundUntilWaiting(Runnable action) {
+        var done = new CompletableFuture<Void>();
+        var thread = Thread.ofPlatform().daemon().start(() -> {
+            try {
+                action.run();
+                done.complete(null);
+            } catch (Throwable e) {
+                done.completeExceptionally(e);
+            }
+        });
+        long deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(5);
+        while (thread.getState() != Thread.State.TIMED_WAITING && !done.isDone() && System.nanoTime() < deadline) {
+            Thread.onSpinWait();
+        }
+        assertThat(done).isNotDone();
+        return done;
     }
 }

@@ -142,7 +142,7 @@ class GeminiVisionAdapterTest {
         assertThatThrownBy(() -> adapter.analyze(new byte[]{1}))
                 .isInstanceOf(OcrException.class);
 
-        // 실패 알림은 호출 최상위(스케줄러·HTTP 핸들러) 한 곳에서만 — OCR 어댑터는 보내지 않는다
+        // 실패 알림은 TradingRunService 한 곳에서만 — OCR 어댑터는 보내지 않는다
         verifyNoInteractions(notifyPort);
     }
 
@@ -159,7 +159,7 @@ class GeminiVisionAdapterTest {
                 .hasMessageContaining("503");
 
         mockServer.verify();
-        // 실패 알림은 호출 최상위(스케줄러·HTTP 핸들러) 한 곳에서만 — OCR 어댑터는 보내지 않는다
+        // 실패 알림은 TradingRunService 한 곳에서만 — OCR 어댑터는 보내지 않는다
         verifyNoInteractions(notifyPort);
     }
 
@@ -201,7 +201,7 @@ class GeminiVisionAdapterTest {
                 .hasMessageNotContaining("통신 오류");
 
         mockServer.verify();
-        // 실패 알림은 호출 최상위(스케줄러·HTTP 핸들러) 한 곳에서만 — OCR 어댑터는 보내지 않는다
+        // 실패 알림은 TradingRunService 한 곳에서만 — OCR 어댑터는 보내지 않는다
         verifyNoInteractions(notifyPort);
     }
 
@@ -302,7 +302,7 @@ class GeminiVisionAdapterTest {
                 .isInstanceOf(OcrException.class);
 
         mockServer.verify(); // 1회만 호출됨
-        // 실패 알림은 호출 최상위(스케줄러·HTTP 핸들러) 한 곳에서만 — OCR 어댑터는 보내지 않는다
+        // 실패 알림은 TradingRunService 한 곳에서만 — OCR 어댑터는 보내지 않는다
         verifyNoInteractions(notifyPort);
     }
 
@@ -350,7 +350,7 @@ class GeminiVisionAdapterTest {
                 .hasMessageContaining("Gemini JSON 파싱 실패")
                 .hasMessageContaining("line 1");
         mockServer.verify();
-        // 실패 알림은 호출 최상위(스케줄러·HTTP 핸들러) 한 곳에서만 — OCR 어댑터는 보내지 않는다
+        // 실패 알림은 TradingRunService 한 곳에서만 — OCR 어댑터는 보내지 않는다
         verifyNoInteractions(notifyPort);
     }
 
@@ -434,7 +434,7 @@ class GeminiVisionAdapterTest {
                 .hasMessageContaining("order_tables");
 
         mockServer.verify();
-        // 실패 알림은 호출 최상위(스케줄러·HTTP 핸들러) 한 곳에서만 — OCR 어댑터는 보내지 않는다
+        // 실패 알림은 TradingRunService 한 곳에서만 — OCR 어댑터는 보내지 않는다
         verifyNoInteractions(notifyPort);
     }
 }
