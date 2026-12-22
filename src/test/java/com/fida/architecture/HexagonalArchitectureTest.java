@@ -48,12 +48,12 @@ class HexagonalArchitectureTest {
     }
 
     @Test
-    @DisplayName("인바운드 어댑터는 application에서 포트에만 의존한다 — 구현체를 직접 쓰지 않는다")
-    void inbound_adapters_must_depend_only_on_ports_in_application() {
+    @DisplayName("인바운드 어댑터는 application에서 UseCase만 쓴다 — 서비스 구현체와 아웃바운드 포트를 직접 쓰지 않는다")
+    void inbound_adapters_must_depend_only_on_use_cases_in_application() {
         ArchRule rule = noClasses()
                 .that().resideInAPackage("com.fida.adapter.in..")
                 .should().dependOnClassesThat(resideInAPackage("com.fida.application..")
-                        .and(resideOutsideOfPackage("com.fida.application.port..")));
+                        .and(resideOutsideOfPackage("com.fida.application.port.input..")));
         rule.check(classes);
     }
 

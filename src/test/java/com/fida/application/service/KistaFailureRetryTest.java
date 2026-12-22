@@ -1,4 +1,4 @@
-package com.fida.pipeline;
+package com.fida.application.service;
 
 import com.fida.adapter.in.schedule.FandingScheduler;
 import com.fida.application.port.output.HeartbeatPort;
@@ -6,9 +6,9 @@ import com.fida.application.port.output.KistaPort;
 import com.fida.application.port.output.NotifyPort;
 import com.fida.application.port.output.OcrPort;
 import com.fida.application.port.output.ScraperPort;
-import com.fida.application.service.TradingRecordService;
 import com.fida.domain.exception.KistaException;
 import com.fida.domain.exception.OcrValidationException;
+import com.fida.domain.exception.RunInProgressException;
 import com.fida.domain.model.KistaSendResult;
 import com.fida.domain.model.OrderItem;
 import com.fida.domain.model.ParsedOrder;
@@ -57,8 +57,9 @@ class KistaFailureRetryTest {
             ZonedDateTime.of(2026, 12, 15, 7, 0, 0, 0, ZoneId.of("Asia/Seoul")).toInstant(), ZoneId.of("Asia/Seoul"));
 
     // 실제 서비스 + 실제 스케줄러 조합
-    private final FandingScheduler scheduler = new FandingScheduler(
-            new TradingRecordService(scraper, ocr, notify, kista, RUN_DAY), notify, heartbeat, taskScheduler);
+    private final TradingRunService service = new TradingRunService(
+            new TradingPipeline(scraper, ocr, notify, kista, RUN_DAY), notify, heartbeat);
+    private final FandingScheduler scheduler = new FandingScheduler(service, taskScheduler);
 
     @BeforeEach
     void setUp() {
@@ -74,7 +75,7 @@ class KistaFailureRetryTest {
 
         scheduler.run();
 
-        // 실패 알림 경로는 스케줄러의 notifyApplicationFailure 하나 — 서비스 단계 알림과 중복되지 않는다
+        // 실패 알림 경로는 TradingRunService의 notifyApplicationFailure 하나 — 단계별 알림과 중복되지 않는다
         verify(notify, times(1)).notifyApplicationFailure(eq("FIDA scheduler"), isA(KistaException.class));
         verify(taskScheduler, times(1)).schedule(any(Runnable.class), any(Instant.class));
         verify(heartbeat, never()).ping();
@@ -148,6 +149,29 @@ class KistaFailureRetryTest {
         verify(kista, times(1)).sendOrders(any());
         verify(notify, never()).notifyKistaAlreadyStored(any());
         verify(notify, never()).notifyApplicationFailure(eq("FIDA scheduler 재시도"), any());
+        verify(heartbeat, times(1)).ping();
+    }
+
+    @Test
+    @DisplayName("수동 실행 중에 07:00이 되면 재시도를 예약하고, 수동 실행이 성공했으면 07:20 재시도는 다시 보내지 않는다")
+    void scheduled_run_overlapping_manual_run_is_retried_and_skipped() {
+        // 수동 실행이 KISTA로 보내는 도중에 정규 실행이 시작되는 상황
+        when(kista.sendOrders(any())).thenAnswer(invocation -> {
+            scheduler.run();
+            return new KistaSendResult.Saved(UUID.fromString("550e8400-e29b-41d4-a716-446655440000"));
+        });
+
+        service.runManually();
+
+        verify(notify, times(1)).notifyApplicationFailure(eq("FIDA scheduler"), isA(RunInProgressException.class));
+        var retry = ArgumentCaptor.forClass(Runnable.class);
+        verify(taskScheduler).schedule(retry.capture(), any(Instant.class));
+
+        retry.getValue().run();
+
+        verify(scraper, times(1)).scrape();
+        verify(notify, times(1)).notify(any());
+        verify(kista, times(1)).sendOrders(any());
         verify(heartbeat, times(1)).ping();
     }
 }

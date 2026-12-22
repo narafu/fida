@@ -24,8 +24,8 @@
 |---|---|---|
 | 포트 위치 | `application/port/input`(UseCase), `application/port/output`(`*Port`). 구현이 하나여도 외부 시스템 경계라 유지(kista-api와 다른 점) | 적용됨 |
 | 규칙의 위치 | 도메인 값만으로 판정되는 규칙은 도메인 메서드로. 같은 판정을 두 곳에 쓰지 않는다 | 적용됨 |
-| 예외 | 외부 오류는 그 어댑터가 도메인 예외(`domain/exception`)로 바꾼다. 서비스는 외부 라이브러리 예외를 모른다 | 2단계 |
-| 실패 알림 | application 한 곳에서만. 인바운드 어댑터는 아웃바운드 포트를 쓰지 않는다 | 2단계(그 전까지 Key Constraints의 현행 규칙) |
+| 예외 | 외부 오류는 그 어댑터가 도메인 예외(`domain/exception`)로 바꾼다. 서비스는 외부 라이브러리 예외를 모른다 | 적용됨 |
+| 실패 알림 | application 한 곳에서만. 인바운드 어댑터는 아웃바운드 포트를 쓰지 않는다 | 적용됨 |
 | 설정값 | 어댑터 패키지의 `@ConfigurationProperties` record, 필수값은 `@Validated` + `@NotBlank`. `@Value` 필드 금지 | 3·4단계 |
 | 테스트 | 생성자로 값을 넣는다. `ReflectionTestUtils` 금지 | 3·4단계 |
 | 공개 범위 | 어댑터 패키지 안에서만 쓰는 클래스는 package-private | 단계별 |
@@ -52,7 +52,7 @@ Hexagonal Architecture — ArchUnit 테스트로 의존성 방향(`adapter → a
 ```
 domain/model/         ← 외부 의존성 0 (Spring 어노테이션 금지), record 사용
 application/port/     ← input(UseCase) / output(외부 연동 *Port)
-application/service/  ← UseCase 구현체 (@Service만 허용, adapter 직접 참조 금지)
+application/service/  ← TradingRunService(UseCase: 동시 실행 차단·실패 알림·heartbeat), TradingPipeline(단계 순서·재시도 범위). adapter 직접 참조 금지
 adapter/in/           ← schedule(FandingScheduler), web(FidaOrderController 등)
 adapter/out/          ← scraper, ocr, notify, kista, heartbeat (서로 직접 의존 금지 — 포트 경유)
 config/              ← 인프라 빈 설정 (어댑터 전용 유틸은 그 어댑터 패키지에 둔다)
@@ -67,7 +67,8 @@ playwright-server/    ← Node.js 사이드카 (Java로 이식 금지)
 - DB 없음 (JPA/DataSource 추가 금지), HTTP는 RestClient 전용 (RestTemplate·WebClient 금지 — RestTemplate은 Spring Framework 7.1에서 제거 예정). 빈은 `RestClientConfig`의 `restClient`(공용, read 120s)·`scraperRestClient`(스크래핑, read 180s)이고 필드명으로 골라 주입
 - 스케줄 화~토 07:00 KST (`cron = "0 0 7 * * TUE-SAT"`, 변경 금지). 정식 실행 경로는 OCI 상시 서버의 `FandingScheduler`
 - KISTA 전송 실패도 실행 실패다 — `KistaException`으로 전파해 07:20 재시도를 탄다 (삼키면 재시도가 돌지 않아 그날 주문이 빠진다, 2026-12 수정). OCR 결과 검증 실패(`OcrValidationException`)는 OCR 직후 매매 알림·KISTA 전송을 모두 막고(일부만 반영된 상태를 남기지 않음), KISTA 실패와 구분하되 똑같이 재시도를 탄다
-- 실패 알림은 호출 최상위 한 곳에서만 보낸다: 스케줄 실행은 `FandingScheduler`, 수동 트리거는 `GlobalExceptionHandler`. 서비스·어댑터에 단계별 실패 알림을 추가하지 않는다
+- 실패 알림은 `TradingRunService` 한 곳에서만 보낸다(스케줄·재시도·수동 공통). 스케줄러·웹·파이프라인 단계·어댑터에 실패 알림을 추가하지 않는다
+- 실행은 한 번에 하나다: 진행 중에 또 실행하면 수동은 409(텔레그램 알림 없음), 스케줄은 실패로 알리고 07:20 재시도. 겹치면 매매 알림이 중복되고 재시도 상태를 서로 덮어쓴다
 - Gemini 모델 `gemini-3.8-flash` (2026-12-13 보관 이미지 21건 재생 비교로 선택, `fable-review/findings/06`). 바꾸려면 같은 재생 비교를 다시 돌린 뒤
 - 기록은 텔레그램 매매 알림과 KISTA 두 곳뿐이다 (Google Sheets는 2026-12-19 사용자 결정으로 제거 — 되살리지 않는다)
 - Spring Boot 4.2 + springdoc 3.x 조합 유지 — springdoc 메이저는 Boot 메이저와 맞춘다(2.x는 Boot 3 전용). Jackson 3(`tools.jackson`), 직접 만드는 매퍼는 `JsonMapper.builderWithJackson2Defaults()`로 기존 파싱 동작 유지

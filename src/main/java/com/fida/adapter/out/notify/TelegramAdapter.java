@@ -50,7 +50,7 @@ public class TelegramAdapter implements NotifyPort {
     }
 
     @Override
-    public void notifyApplicationFailure(String stage, Exception cause) {
+    public void notifyApplicationFailure(String stage, Throwable cause) {
         var message = new StringBuilder("❌ FIDA 실행 실패\n단계: ").append(stage)
                 .append("\n사유: ").append(summarizeReason(cause));
         // 한 실행에서 여러 단계가 실패하면 대표 예외 외 실패는 suppressed에 있다 — 매매 알림 실패 뒤에 KISTA 실패가 가려지지 않도록 함께 알림
