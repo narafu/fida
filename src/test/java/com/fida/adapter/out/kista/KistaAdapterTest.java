@@ -24,7 +24,6 @@ import tools.jackson.databind.json.JsonMapper;
 import java.math.BigDecimal;
 import java.time.LocalDate;
 import java.util.List;
-
 import java.util.UUID;
 
 import static org.assertj.core.api.Assertions.assertThat;

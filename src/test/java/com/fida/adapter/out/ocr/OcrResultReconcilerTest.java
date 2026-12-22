@@ -4,6 +4,7 @@ import com.fida.adapter.out.ocr.GeminiResponseParser.GeminiOrderResult;
 import com.fida.adapter.out.ocr.GeminiResponseParser.LabeledValue;
 import com.fida.adapter.out.ocr.GeminiResponseParser.OrderTable;
 import com.fida.adapter.out.ocr.GeminiResponseParser.RawOrderItem;
+import com.fida.domain.exception.OcrValidationException;
 import com.fida.domain.model.OrderItem;
 import com.fida.domain.model.OrderQuantity;
 import com.fida.domain.model.ParsedOrder;
@@ -14,6 +15,7 @@ import java.math.BigDecimal;
 import java.util.List;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 @DisplayName("OcrResultReconciler 테스트")
 class OcrResultReconcilerTest {
@@ -253,5 +255,22 @@ class OcrResultReconcilerTest {
     void analyze_does_not_warn_when_current_cycle_start_plausible() {
         var reconciled = reconcile("cycle-start-plausible");
         assertThat(reconciled.warnings()).noneMatch(w -> w.contains("current_cycle_start 이상치 의심"));
+    }
+
+    // 운영 사례(2026-08-14): 요약줄 "현사이클시작 | 7/10"이 710으로 읽혀 현사이클 시작 값으로 기록됨
+    @Test
+    @DisplayName("날짜 행이 앞에 있어도 현사이클 시작 금액 행을 고른다")
+    void reconcile_skips_date_row_for_cycle_start() {
+        assertThat(reconcile("cycle-start-date-row").order().currentCycleStart()).isEqualByComparingTo("11783.18");
+    }
+
+    @Test
+    @DisplayName("현사이클 시작이 날짜뿐이면 값 없음으로 두어 전송 전 검증에서 막는다")
+    void reconcile_date_only_cycle_start_is_not_submittable() {
+        var order = reconcile("cycle-start-date-only").order();
+
+        assertThat(order.currentCycleStart()).isNull();
+        assertThatThrownBy(order::requireSubmittable).isInstanceOf(OcrValidationException.class)
+                .hasMessageContaining("currentCycleStart");
     }
 }
