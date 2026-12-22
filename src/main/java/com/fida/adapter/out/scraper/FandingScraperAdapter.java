@@ -16,7 +16,7 @@ import java.time.LocalDate;
 @RequiredArgsConstructor
 class FandingScraperAdapter implements ScraperPort {
 
-    // 사이드카 HTTP 오류·연결 실패 중 문구로 원인을 가리지 못한 경우의 요약
+    // 사이드카 HTTP 오류·연결 실패 중 원인을 가리지 못한 경우의 요약
     private static final String SIDECAR_FAILED_SUMMARY = "Fanding 스크래퍼 실패";
 
     private final RestClient scraperRestClient; // 스크래핑 전용 긴 readTimeout 빈 (RestClientConfig)
@@ -43,10 +43,20 @@ class FandingScraperAdapter implements ScraperPort {
             return scraperRestClient.get().uri(properties.url()).retrieve().body(ScrapeResponse.class);
         } catch (HttpStatusCodeException e) {
             var body = e.getResponseBodyAsString();
-            throw new ScraperException(SidecarFailure.withSummary(body, SIDECAR_FAILED_SUMMARY,
+            throw new ScraperException(SidecarFailure.withSummary(failureCode(e), body, SIDECAR_FAILED_SUMMARY,
                     "playwright-server 호출 실패: " + e.getStatusCode() + " body=" + body), e);
         } catch (RestClientException e) {
             throw new ScraperException(SIDECAR_FAILED_SUMMARY + ": playwright-server 호출 실패: " + e.getMessage(), e);
+        }
+    }
+
+    // 본문이 사이드카 JSON이 아니면 코드 없음으로 본다 — 해석 실패가 원래 HTTP 오류를 가리지 않게 한다
+    private static String failureCode(HttpStatusCodeException e) {
+        try {
+            var response = e.getResponseBodyAs(ScrapeResponse.class);
+            return response == null ? null : response.code();
+        } catch (RuntimeException ignored) {
+            return null;
         }
     }
 }

@@ -14,8 +14,15 @@ npm test                # 순수 함수 단위 테스트(test/, node --test) —
 ## API
 
 - `GET /health` — 시작 시 브라우저 기동 셀프테스트 성공 후 200, 진행 중·실패면 503 (`status: starting | browser launch failed`)
-- `GET /scrape` — fanding.kr 최신 게시물 스크래핑. 응답: `{ success, postTitle, postDate, postUrl, images: [{ base64, mimeType }] }` (`postDate`는 페이지에서 못 찾으면 null — Java는 제목 날짜를 먼저 쓰고, 둘 다 없으면 실패 처리) / 실패: `{ success: false, error, status, signal, stdout, stderr }`
+- `GET /scrape` — fanding.kr 최신 게시물 스크래핑. 응답: `{ success, postTitle, postDate, postUrl, images: [{ base64, mimeType }] }` (`postDate`는 페이지에서 못 찾으면 null — Java는 제목 날짜를 먼저 쓰고, 둘 다 없으면 실패 처리) / 실패: `{ success: false, code, error, status, signal, stdout, stderr }`
 - 스크래핑 진행 중 새 스크래핑 요청은 503 `{ success: false, error: "scrape already in progress" }` (동시 실행 방지)
+
+`code`는 실패 알림 요약이 있는 원인에만 붙고(`scrape-error.js`의 `CODES`) 나머지는 null이다. 코드를 바꾸면 Java `SidecarFailure`를 함께 고친다.
+
+## 구조
+
+- `scrape-server.js`(HTTP, 자식 프로세스 실행) → `scrape-fanding.js`(브라우저 수명·단계 순서·JSON 출력) → `fanding-login.js` / `latest-post.js` / `post-page.js`(→ `post-images.js`)
+- 단위 테스트가 `npm ci` 없이 돌도록 `puppeteer`는 `browser.js`에서만 불러온다
 
 ## Environment Variables
 

@@ -7,14 +7,16 @@ import java.util.List;
 
 // playwright-server 응답과 그 검증
 record ScrapeResponse(boolean success, String postTitle, String postDate,
-                      String postUrl, List<ImageData> images, String error) {
+                      String postUrl, List<ImageData> images,
+                      String code, // 실패 원인 코드 — 분류하지 않은 실패나 이전 사이드카면 null
+                      String error) {
 
     // 게시글 본문 이미지 중 매매표 위치 (0-based, 3번째)
     private static final int TRADE_TABLE_IMAGE_INDEX = 2;
 
     void requireSuccess() {
         if (!success) {
-            throw new ScraperException(SidecarFailure.withSummary(error, "스크래핑 실패", error));
+            throw new ScraperException(SidecarFailure.withSummary(code, error, "스크래핑 실패", error));
         }
     }
 
