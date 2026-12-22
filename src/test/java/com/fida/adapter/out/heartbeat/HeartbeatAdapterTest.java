@@ -91,12 +91,14 @@ class HeartbeatAdapterTest {
     @ExtendWith(OutputCaptureExtension.class)
     @DisplayName("핑 실패 로그에 주소를 남기지 않는다")
     void ping_failureLog_masksUrl(CapturedOutput output) {
-        mockServer.expect(requestTo(HEARTBEAT_URL)).andRespond(request -> {
+        // Spring은 오류 메시지에서 쿼리를 떼므로 설정한 주소와 글자가 다르다
+        String urlWithQuery = HEARTBEAT_URL + "?rid=1";
+        mockServer.expect(requestTo(urlWithQuery)).andRespond(request -> {
             throw new ResourceAccessException("I/O error on GET request for \"" + HEARTBEAT_URL + "\"");
         });
 
-        adapterWith(HEARTBEAT_URL).ping();
+        adapterWith(urlWithQuery).ping();
 
-        assertThat(output).contains("heartbeat 핑 실패").doesNotContain("test-uuid");
+        assertThat(output).contains("heartbeat 핑 실패: ResourceAccessException").doesNotContain("test-uuid");
     }
 }

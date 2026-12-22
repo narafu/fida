@@ -10,6 +10,7 @@ const http = require('http');
 const { execFile } = require('child_process');
 const path = require('path');
 const { launchBrowser } = require('./browser');
+const { failureCode } = require('./scrape-error');
 
 const PORT = process.env.PORT || 3000;
 const SCRIPT = path.join(__dirname, 'scrape-fanding.js');
@@ -55,6 +56,7 @@ function runScraper(res, label) {
     const elapsed = ((Date.now() - start) / 1000).toFixed(1);
     if (error) {
       const details = {
+        code: failureCode(stdout), // 실패 원인 코드 — Java가 알림 요약을 고른다
         error: error.message,
         status: error.code ?? null,
         signal: error.signal ?? null,

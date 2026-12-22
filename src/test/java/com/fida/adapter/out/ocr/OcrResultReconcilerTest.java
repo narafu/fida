@@ -24,7 +24,11 @@ class OcrResultReconcilerTest {
 
     // 픽스처(Gemini 응답 본문) → 파서 → 보정 결과
     private static OcrResultReconciler.Result reconcile(String fixture) {
-        return OcrResultReconciler.reconcile(GeminiResponseParser.parse(OcrFixtures.load(fixture)));
+        return reconcileText(OcrFixtures.load(fixture));
+    }
+
+    private static OcrResultReconciler.Result reconcileText(String responseText) {
+        return OcrResultReconciler.reconcile(GeminiResponseParser.parse(responseText));
     }
 
     @Test
@@ -272,6 +276,67 @@ class OcrResultReconcilerTest {
 
         assertThat(reconciled.implausibleCycleStart()).isNull();
         assertThat(reconciled.warnings()).filteredOn(w -> w.contains("current_cycle_start 이상치 의심")).hasSize(1);
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"cycle-start-basis-without-avg-price", "cycle-start-basis-without-holdings"})
+    @DisplayName("추정치가 불완전해도 시즌 시작원금의 5배까지 넘으면 전송을 막는다")
+    void reconcile_rejects_with_season_start_when_estimate_is_incomplete(String fixture) {
+        var reconciled = reconcileText(OcrFixtures.load(fixture).replace("14533.60", "143467.67"));
+
+        assertThat(reconciled.implausibleCycleStart()).contains("current_cycle_start=143467.67", "시즌 시작원금");
+        assertThat(reconciled.warnings()).noneMatch(w -> w.contains("이상치 의심"));
+    }
+
+    @Test
+    @DisplayName("추정치가 불완전하고 시즌 시작원금도 없으면 막지 않고 경고한다")
+    void reconcile_warns_when_estimate_is_incomplete_without_season_start() {
+        var reconciled = reconcileText(OcrFixtures.load("cycle-start-basis-without-holdings")
+                .replace("\"season_start_capital\":10000.00", "\"season_start_capital\":null"));
+
+        assertThat(reconciled.implausibleCycleStart()).isNull();
+        assertThat(reconciled.warnings()).filteredOn(w -> w.contains("이상치 의심")).hasSize(1);
+    }
+
+    @Test
+    @DisplayName("잔금이 0이라 추정치를 못 만들면 시즌 시작원금과 비교한다")
+    void reconcile_uses_season_start_when_estimate_is_zero() {
+        var reconciled = reconcileText(OcrFixtures.load("cycle-start-basis-without-holdings")
+                .replace("1934.92", "0").replace("14533.60", "143467.67"));
+
+        assertThat(reconciled.implausibleCycleStart()).contains("시즌 시작원금");
+    }
+
+    @Test
+    @DisplayName("잔금도 시즌 시작원금도 없으면 금액을 검증하지 못했다고 경고한다")
+    void reconcile_warns_when_nothing_to_compare() {
+        var reconciled = reconcileText(OcrFixtures.load("cycle-start-plausible")
+                .replace("\"season_start_capital\":10000.00", "\"season_start_capital\":null")
+                .replace("잔금 $", "기타"));
+
+        assertThat(reconciled.implausibleCycleStart()).isNull();
+        assertThat(reconciled.warnings()).filteredOn(w -> w.contains("금액을 검증하지 못함")).hasSize(1);
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"cycle-start-basis-without-avg-price", "cycle-start-basis-without-holdings"})
+    @DisplayName("추정치가 불완전하면 너무 작은 금액도 가려진다 — 시즌 시작원금과 어긋나면 경고한다")
+    void reconcile_warns_when_small_amount_is_hidden_by_incomplete_estimate(String fixture) {
+        // 정상값 14533.60의 1/10 — 잔금 1934.92만으로 추정하면 정상으로 보인다
+        var reconciled = reconcileText(OcrFixtures.load(fixture).replace("14533.60", "1453.36"));
+
+        assertThat(reconciled.implausibleCycleStart()).isNull();
+        assertThat(reconciled.warnings()).filteredOn(w -> w.contains("이상치 의심")).hasSize(1);
+    }
+
+    @Test
+    @DisplayName("보유 0과 누적개수가 모순이면 추정치를 믿지 않고 정상 금액을 막지 않는다")
+    void reconcile_does_not_reject_when_quantities_conflict() {
+        var reconciled = reconcileText(OcrFixtures.load("cycle-start-basis-without-holdings")
+                .replace("\"holding_qty\":null", "\"holding_qty\":0,\"cumulative_qty\":91"));
+
+        assertThat(reconciled.implausibleCycleStart()).isNull();
+        assertThat(reconciled.warnings()).filteredOn(w -> w.contains("이상치 의심")).hasSize(1);
     }
 
     @Test

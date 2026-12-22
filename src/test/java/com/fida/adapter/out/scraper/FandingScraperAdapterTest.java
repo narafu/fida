@@ -169,6 +169,33 @@ class FandingScraperAdapterTest {
     }
 
     @Test
+    @DisplayName("HTTP 500 응답 본문의 원인 코드로 요약을 고른다")
+    void scrape_uses_failure_code_in_server_error_body() {
+        mockServer.expect(requestTo(SCRAPER_URL))
+                .andRespond(withStatus(HttpStatus.INTERNAL_SERVER_ERROR)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .body("""
+                                {"success":false,"code":"LOGIN_FAILED","error":"Command failed","status":1,"signal":null}
+                                """));
+
+        assertThatThrownBy(() -> adapter.scrape())
+                .isInstanceOf(ScraperException.class)
+                .hasMessageStartingWith("Fanding 로그인 실패: playwright-server 호출 실패: 500");
+    }
+
+    @Test
+    @DisplayName("HTTP 오류 본문이 JSON이 아니어도 상태와 본문을 남긴다")
+    void scrape_keeps_http_error_when_body_is_not_json() {
+        mockServer.expect(requestTo(SCRAPER_URL))
+                .andRespond(withStatus(HttpStatus.BAD_GATEWAY).contentType(MediaType.APPLICATION_JSON).body("<html>"));
+
+        assertThatThrownBy(() -> adapter.scrape())
+                .isInstanceOf(ScraperException.class)
+                .hasMessageStartingWith("Fanding 스크래퍼 실패: playwright-server 호출 실패: 502")
+                .hasMessageContaining("<html>");
+    }
+
+    @Test
     @DisplayName("제목에 M/D 패턴 있으면 postDate보다 제목 날짜를 우선한다")
     void scrape_prefers_title_date_over_postDate() {
         byte[] imageBytes = {10, 20, 30};
