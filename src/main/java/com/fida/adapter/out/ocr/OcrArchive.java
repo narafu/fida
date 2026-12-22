@@ -17,7 +17,6 @@ import java.time.LocalDateTime;
 import java.time.format.DateTimeFormatter;
 import java.time.format.DateTimeParseException;
 import java.util.Comparator;
-import java.util.List;
 import java.util.stream.Stream;
 
 // OCR 회귀 자료(원본 이미지·Gemini 원시 응답) 보관 — 실패해도 파이프라인에 영향 없도록 모든 IO 예외를 삼킨다
@@ -27,6 +26,7 @@ import java.util.stream.Stream;
 public class OcrArchive {
 
     private static final int RETENTION_DAYS = 60;
+    private static final String IMAGE_FILE = "image-1.bin"; // 재생 도구(OcrReplayRunner)와 기존 보관본이 쓰는 이름이라 유지
 
     private final Clock clock; // 날짜 폴더 기준(KST) — ClockConfig
 
@@ -34,7 +34,7 @@ public class OcrArchive {
     private String archivePath; // 보관 루트 (<root>/<yyyy-MM-dd>/<HHmmss>/)
 
     // 실행 폴더를 만들고 이미지를 저장한 뒤 폴더를 반환한다 — 실패하면 null (이후 saveResponse는 생략)
-    public Path begin(List<byte[]> images) {
+    public Path begin(byte[] image) {
         try {
             Path root = Path.of(archivePath);
             LocalDateTime now = LocalDateTime.now(clock);
@@ -42,7 +42,7 @@ public class OcrArchive {
             purgeExpired(root, now.toLocalDate());
             Path run = createRunDir(root.resolve(now.toLocalDate().toString()),
                     now.format(DateTimeFormatter.ofPattern("HHmmss")));
-            saveImages(run, images);
+            saveImage(run, image);
             return run;
         } catch (Exception e) {
             log.warn("OCR 이미지 보관 실패 — 무시하고 계속: {}", e.toString());
@@ -51,13 +51,11 @@ public class OcrArchive {
     }
 
     // 이미지 저장 중 실패해도 실행 폴더는 유지해 응답 보관은 계속되게 한다
-    private void saveImages(Path run, List<byte[]> images) {
+    private void saveImage(Path run, byte[] image) {
         try {
-            for (int i = 0; i < images.size(); i++) {
-                Files.write(run.resolve("image-" + (i + 1) + ".bin"), images.get(i));
-            }
+            Files.write(run.resolve(IMAGE_FILE), image);
         } catch (Exception e) {
-            log.warn("OCR 이미지 일부 보관 실패 — 응답 보관은 계속: {}", e.toString());
+            log.warn("OCR 이미지 파일 보관 실패 — 응답 보관은 계속: {}", e.toString());
         }
     }
 

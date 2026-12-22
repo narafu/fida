@@ -51,7 +51,7 @@ class TelegramAdapterTest {
     }
 
     private TradingRecord recordWith(ParsedOrder order) {
-        ScrapedPost post = new ScrapedPost("매매표", LocalDate.of(2024, 1, 15), "https://fanding.kr/1", List.of());
+        ScrapedPost post = new ScrapedPost("매매표", LocalDate.of(2024, 1, 15), "https://fanding.kr/1", new byte[0]);
         return TradingRecord.of(post, order);
     }
 

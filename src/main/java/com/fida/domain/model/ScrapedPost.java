@@ -3,13 +3,12 @@ package com.fida.domain.model;
 import com.fida.domain.exception.StalePostException;
 
 import java.time.LocalDate;
-import java.util.List;
 
 public record ScrapedPost(
         String postTitle,
         LocalDate postDate,
         String postUrl,
-        List<byte[]> images
+        byte[] image // 매매표 이미지 1장
 ) {
 
     // 새 글이 아직 없으면 스크래퍼는 직전 글을 돌려준다 — 그대로 처리하면 어제 값이 다시 반영되고 성공으로 끝나 재시도가 돌지 않는다

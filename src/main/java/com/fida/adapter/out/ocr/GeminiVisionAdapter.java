@@ -11,7 +11,6 @@ import org.springframework.stereotype.Component;
 import org.springframework.web.client.HttpServerErrorException;
 
 import java.nio.file.Path;
-import java.util.List;
 
 // OCR 재시도 오케스트레이션 — 호출(GeminiClient)·파싱(GeminiResponseParser)·보정(OcrResultReconciler)을 묶는다
 @Slf4j
@@ -28,20 +27,20 @@ public class GeminiVisionAdapter implements OcrPort {
     private final OcrArchive archive; // 회귀 자료 보관 (실패 무해)
 
     @Override
-    public ParsedOrder analyze(List<byte[]> images) {
-        if (images == null || images.isEmpty()) {
+    public ParsedOrder analyze(byte[] image) {
+        if (image == null) {
             throw new IllegalArgumentException("OCR 대상 이미지가 없습니다");
         }
 
         // 원본 이미지 보관 (Gemini 호출 전)
-        Path archiveRun = archive.begin(images);
+        Path archiveRun = archive.begin(image);
         // 503·JSON 파싱 실패·order_tables 구조 오류는 3회 예산 안에서 재시도, 그 외 오류는 GeminiClient가 즉시 전파
         Exception lastFailure = null;
         // holdings 누락 의심으로 재요청한 직전 결과 — 이후 시도가 모두 실패하면 이 값을 반환
         OcrResultReconciler.Result suspicious = null;
         for (int attempt = 1; attempt <= MAX_RETRIES; attempt++) {
             try {
-                String raw = client.generate(images);
+                String raw = client.generate(image);
                 // parse 전에 원시 응답 보관 — 파싱 실패·재요청으로 버린 응답도 남긴다
                 archive.saveResponse(archiveRun, attempt, raw);
                 var result = OcrResultReconciler.reconcile(GeminiResponseParser.parse(raw));

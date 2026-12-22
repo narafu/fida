@@ -87,7 +87,7 @@ public class TradingRecordService implements ProcessTradingRecordUseCase {
 
     // OCR → Telegram → Kista 공통 파이프라인
     private void processPost(ScrapedPost post) {
-        var order = ocr.analyze(post.images());
+        var order = ocr.analyze(post.image());
         var record = TradingRecord.of(post, order);
         // 검증 실패 시 매매 알림·KISTA 모두 건너뛴다 — 일부만 반영된 상태를 남기지 않고 07:20 재시도의 OCR 재실행으로 복구
         order.requireSubmittable();

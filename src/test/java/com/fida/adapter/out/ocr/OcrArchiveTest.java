@@ -49,13 +49,12 @@ class OcrArchiveTest {
         Path other = Files.createDirectories(tmp.resolve("notes"));
         OcrArchive archive = archiveAt(tmp);
 
-        Path run = archive.begin(List.of(new byte[]{1, 2}, new byte[]{3}));
+        Path run = archive.begin(new byte[]{1, 2});
         archive.saveResponse(run, 1, "raw-1");
         archive.saveResponse(run, 2, null); // 텍스트 없으면 저장 안 함
 
         assertThat(run).isEqualTo(tmp.resolve(today.toString()).resolve("070005"));
         assertThat(Files.readAllBytes(run.resolve("image-1.bin"))).containsExactly(1, 2);
-        assertThat(Files.readAllBytes(run.resolve("image-2.bin"))).containsExactly(3);
         assertThat(Files.readString(run.resolve("response-1.txt"))).isEqualTo("raw-1");
         assertThat(run.resolve("response-2.txt")).doesNotExist();
         assertThat(expired.getParent()).doesNotExist();
@@ -68,8 +67,8 @@ class OcrArchiveTest {
     void does_not_overwrite_same_second_dir() {
         OcrArchive archive = archiveAt(tmp);
 
-        Path a = archive.begin(List.of(new byte[]{1}));
-        Path b = archive.begin(List.of(new byte[]{2}));
+        Path a = archive.begin(new byte[]{1});
+        Path b = archive.begin(new byte[]{2});
 
         assertThat(a).isNotEqualTo(b);
         assertThat(a).exists();
@@ -81,7 +80,7 @@ class OcrArchiveTest {
     void analyze_succeeds_when_archive_path_blocked() throws Exception {
         Path blocker = Files.createFile(tmp.resolve("blocker"));
         // 막힌 경로에서는 begin()이 예외 없이 null을 반환한다
-        assertThat(archiveAt(blocker.resolve("sub")).begin(List.of(new byte[]{1}))).isNull();
+        assertThat(archiveAt(blocker.resolve("sub")).begin(new byte[]{1})).isNull();
         var builder = RestClient.builder();
         MockRestServiceServer server = MockRestServiceServer.bindTo(builder).build();
         NotifyPort notifyPort = mock(NotifyPort.class);
@@ -93,7 +92,7 @@ class OcrArchiveTest {
         server.expect(org.springframework.test.web.client.match.MockRestRequestMatchers.anything())
                 .andRespond(withSuccess(body, MediaType.APPLICATION_JSON));
 
-        ParsedOrder result = adapter.analyze(List.of(new byte[]{1}));
+        ParsedOrder result = adapter.analyze(new byte[]{1});
 
         assertThat(result.holdings()).isZero();
     }

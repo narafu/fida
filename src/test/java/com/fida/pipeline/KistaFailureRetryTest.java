@@ -62,7 +62,7 @@ class KistaFailureRetryTest {
 
     @BeforeEach
     void setUp() {
-        var post = new ScrapedPost("매매표", LocalDate.of(2026, 12, 15), "https://fanding.kr/1", List.of(new byte[]{1}));
+        var post = new ScrapedPost("매매표", LocalDate.of(2026, 12, 15), "https://fanding.kr/1", new byte[]{1});
         when(scraper.scrape()).thenReturn(post);
         when(ocr.analyze(any())).thenReturn(new ParsedOrder(List.of(), List.of(), new BigDecimal("1000"), null, null, 0));
     }

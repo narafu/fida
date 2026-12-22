@@ -82,7 +82,7 @@ public class FandingScraperAdapter implements ScraperPort {
             int count = response.images() == null ? 0 : response.images().size();
             throw new ScraperException("매매표 이미지(" + (TRADE_TABLE_IMAGE_INDEX + 1) + "번째) 없음: 이미지 " + count + "개");
         }
-        List<byte[]> images = List.of(decodeImage(response.images().get(TRADE_TABLE_IMAGE_INDEX)));
+        byte[] image = decodeImage(response.images().get(TRADE_TABLE_IMAGE_INDEX));
         LocalDate today = LocalDate.now(clock);
         LocalDate postDate = resolveDateFromTitle(response.postTitle(), today);
         if (postDate == null) {
@@ -93,7 +93,7 @@ public class FandingScraperAdapter implements ScraperPort {
             throw new ScraperException("게시글 날짜 확인 불가(제목·postDate 모두 없음): title="
                     + response.postTitle() + " url=" + response.postUrl());
         }
-        return new ScrapedPost(response.postTitle(), postDate, response.postUrl(), images);
+        return new ScrapedPost(response.postTitle(), postDate, response.postUrl(), image);
     }
 
     private byte[] decodeImage(ImageData image) {
