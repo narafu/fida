@@ -12,6 +12,7 @@ import static com.tngtech.archunit.core.domain.JavaClass.Predicates.resideInAPac
 import static com.tngtech.archunit.core.domain.JavaClass.Predicates.resideOutsideOfPackage;
 import static com.tngtech.archunit.lang.syntax.ArchRuleDefinition.classes;
 import static com.tngtech.archunit.lang.syntax.ArchRuleDefinition.noClasses;
+import static com.tngtech.archunit.lang.syntax.ArchRuleDefinition.noFields;
 import static com.tngtech.archunit.library.dependencies.SlicesRuleDefinition.slices;
 
 @DisplayName("Hexagonal Architecture 규칙")
@@ -113,6 +114,21 @@ class HexagonalArchitectureTest {
                 .check(classes);
         classes().that().haveSimpleNameEndingWith("Port")
                 .should().resideInAPackage("com.fida.application.port.output")
+                .check(classes);
+    }
+
+    @Test
+    @DisplayName("설정값은 @Value 필드가 아니라 @ConfigurationProperties record로 받는다")
+    void settings_must_not_use_value_fields() {
+        noFields().should().beAnnotatedWith(org.springframework.beans.factory.annotation.Value.class).check(classes);
+    }
+
+    @Test
+    @DisplayName("아웃바운드 어댑터 클래스는 패키지 밖에 공개하지 않는다")
+    void outbound_adapter_classes_must_be_package_private() {
+        classes()
+                .that().resideInAPackage("com.fida.adapter.out..").and().areTopLevelClasses()
+                .should().notBePublic()
                 .check(classes);
     }
 }

@@ -14,7 +14,6 @@ import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
 import org.springframework.mock.http.client.MockClientHttpRequest;
 import org.springframework.test.json.JsonCompareMode;
-import org.springframework.test.util.ReflectionTestUtils;
 import org.springframework.test.web.client.MockRestServiceServer;
 import org.springframework.test.web.client.ResponseCreator;
 import org.springframework.web.client.HttpClientErrorException;
@@ -62,9 +61,7 @@ class KistaAdapterTest {
     void setUp() {
         var builder = RestClient.builder();
         mockServer = MockRestServiceServer.bindTo(builder).build();
-        adapter = new KistaAdapter(builder.build());
-        ReflectionTestUtils.setField(adapter, "baseUrl", KISTA_URL);
-        ReflectionTestUtils.setField(adapter, "internalApiToken", "test-token");
+        adapter = new KistaAdapter(builder.build(), new KistaProperties(KISTA_URL, "test-token"));
     }
 
     // 기본 응답은 저장 ID만 — 요청 바디를 보관해 테스트에서 검증

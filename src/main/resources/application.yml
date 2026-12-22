@@ -37,9 +37,9 @@ fida:
   scheduler:
     enabled: ${FIDA_SCHEDULER_ENABLED:true}
 
+# 아래 필수 변수는 끝의 콜론(빈 기본값)이 있어야 변수가 없을 때도 빈 값이 되어 각 *Properties 검증(@NotBlank)에 걸린다.
+# 없으면 "${GEMINI_API_KEY}" 같은 글자가 그대로 값이 되어 기동에 성공한다
 gemini:
-  # 끝의 콜론(빈 기본값)이 있어야 변수가 없을 때도 빈 값이 되어 GeminiProperties 검증(@NotBlank)에 걸린다.
-  # 없으면 "${GEMINI_API_KEY}" 글자가 그대로 키가 되어 기동에 성공한다
   api-key: ${GEMINI_API_KEY:}
 
 ocr:
@@ -49,13 +49,13 @@ heartbeat:
   url: ${HEARTBEAT_URL:}
 
 kista:
-  # 기본값 없음 — 변수가 없으면 기동 실패(빈 값은 잡지 못함). .env 개행 누락으로 값이 앞 변수에 흡수돼도 공개 주소로 조용히 가지 않게(운영은 http://caddy:8080)
-  url: ${KISTA_URL}
-  internal-token: ${INTERNAL_API_TOKEN}
+  # 공개 주소를 기본값으로 두지 않는다 — .env 실수로 조용히 공개 주소로 가지 않게(운영은 http://caddy:8080)
+  url: ${KISTA_URL:}
+  internal-token: ${INTERNAL_API_TOKEN:}
 
 telegram:
-  bot-token: ${TELEGRAM_BOT_TOKEN}
-  chat-id: ${TELEGRAM_CHAT_ID}
+  bot-token: ${TELEGRAM_BOT_TOKEN:}
+  chat-id: ${TELEGRAM_CHAT_ID:}
 
 logging:
   level:

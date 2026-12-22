@@ -26,9 +26,9 @@
 | 규칙의 위치 | 도메인 값만으로 판정되는 규칙은 도메인 메서드로. 같은 판정을 두 곳에 쓰지 않는다 | 적용됨 |
 | 예외 | 외부 오류는 그 어댑터가 도메인 예외(`domain/exception`)로 바꾼다. 서비스는 외부 라이브러리 예외를 모른다 | 적용됨 |
 | 실패 알림 | application 한 곳에서만. 인바운드 어댑터는 아웃바운드 포트를 쓰지 않는다 | 적용됨 |
-| 설정값 | 어댑터 패키지의 `@ConfigurationProperties` record, 필수값은 `@Validated` + `@NotBlank`. `@Value` 필드 금지. 비밀값이 있으면 `toString()`에서 가린다. `application.yml`은 `${VAR:}`로 빈 기본값을 준다 — 없으면 변수가 빠졌을 때 `${VAR}` 글자가 값이 되어 검증을 통과한다 | OCR 적용됨, 나머지 4단계 |
-| 테스트 | 생성자로 값을 넣는다. `ReflectionTestUtils` 금지 | OCR 적용됨, 나머지 4단계 |
-| 공개 범위 | 어댑터 패키지 안에서만 쓰는 클래스는 package-private | 단계별 |
+| 설정값 | 어댑터 패키지의 `@ConfigurationProperties` record, 필수값은 `@Validated` + `@NotBlank`. `@Value` 필드 금지. 비밀값이 있으면 `toString()`에서 가린다. `application.yml`은 `${VAR:}`로 빈 기본값을 준다 — 없으면 변수가 빠졌을 때 `${VAR}` 글자가 값이 되어 검증을 통과한다 | 적용됨 |
+| 테스트 | 생성자로 값을 넣는다. `ReflectionTestUtils`로 값을 넣지 않는다(배선 확인용 읽기는 예외) | 적용됨 |
+| 공개 범위 | 어댑터 패키지 안에서만 쓰는 클래스는 package-private(아웃바운드는 ArchUnit이 검사) | 아웃바운드 적용됨 |
 | 클래스 배치 | 상수 → 필드 → 공개 메서드 → 비공개 메서드 → 중첩 타입 | 단계별 |
 | 로그 | `log.error`는 예외를 마지막 인자로, `log.warn`은 메시지만. 데이터를 포맷 문자열로 쓰지 않는다 | 단계별 |
 | import·공백 | Spotless가 검사(`check`에 포함, 어긋나면 배포도 멈춘다). 전체 재포맷은 하지 않는다 | 적용됨 |
@@ -72,7 +72,6 @@ playwright-server/    ← Node.js 사이드카 (Java로 이식 금지)
 - Gemini 모델 `gemini-3.8-flash` (2026-12-13 보관 이미지 21건 재생 비교로 선택, `fable-review/findings/06`). 바꾸려면 같은 재생 비교를 다시 돌린 뒤
 - 기록은 텔레그램 매매 알림과 KISTA 두 곳뿐이다 (Google Sheets는 2026-12-19 사용자 결정으로 제거 — 되살리지 않는다)
 - Spring Boot 4.2 + springdoc 3.x 조합 유지 — springdoc 메이저는 Boot 메이저와 맞춘다(2.x는 Boot 3 전용). Jackson 3(`tools.jackson`), 직접 만드는 매퍼는 `JsonMapper.builderWithJackson2Defaults()`로 기존 파싱 동작 유지
-- (4단계까지 남은 `@Value` 필드에만 적용) Lombok `@Value` 설정 필드는 **non-final** — `final`+`@Value`는 CI에서 `No qualifying bean of type 'String'`. 테스트에서는 `ReflectionTestUtils.setField`로 값 주입
 - HTTP 어댑터 테스트는 RestClient를 Mockito로 스텁하지 않고 `MockRestServiceServer.bindTo(RestClient.builder())`로 실제 요청(URL·헤더·JSON)과 응답·오류 상태를 검증
 - 서브에이전트가 Java import를 고치며 BOM을 넣어 `compileJava`가 깨진 사례가 있다. 일괄 제거: `grep -rl $'\xef\xbb\xbf' src --include="*.java" | while read f; do sed -i '' '1s/^\xef\xbb\xbf//' "$f"; done`
 - 커밋 전 author 확인: `narafu <narafu@kakao.com>`
