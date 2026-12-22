@@ -1,5 +1,6 @@
 package com.fida.adapter.out.kista;
 
+import com.fida.domain.exception.KistaException;
 import com.fida.domain.model.KistaSendResult;
 import com.fida.domain.model.OrderItem;
 import com.fida.domain.model.ParsedOrder;
@@ -15,12 +16,15 @@ import org.springframework.mock.http.client.MockClientHttpRequest;
 import org.springframework.test.json.JsonCompareMode;
 import org.springframework.test.util.ReflectionTestUtils;
 import org.springframework.test.web.client.MockRestServiceServer;
+import org.springframework.test.web.client.ResponseCreator;
 import org.springframework.web.client.HttpClientErrorException;
 import org.springframework.web.client.HttpServerErrorException;
+import org.springframework.web.client.ResourceAccessException;
 import org.springframework.web.client.RestClient;
 import tools.jackson.databind.DeserializationFeature;
 import tools.jackson.databind.json.JsonMapper;
 
+import java.io.IOException;
 import java.math.BigDecimal;
 import java.time.LocalDate;
 import java.util.List;
@@ -32,6 +36,7 @@ import static org.springframework.test.web.client.match.MockRestRequestMatchers.
 import static org.springframework.test.web.client.match.MockRestRequestMatchers.header;
 import static org.springframework.test.web.client.match.MockRestRequestMatchers.method;
 import static org.springframework.test.web.client.match.MockRestRequestMatchers.requestTo;
+import static org.springframework.test.web.client.response.MockRestResponseCreators.withException;
 import static org.springframework.test.web.client.response.MockRestResponseCreators.withServerError;
 import static org.springframework.test.web.client.response.MockRestResponseCreators.withStatus;
 import static org.springframework.test.web.client.response.MockRestResponseCreators.withSuccess;
@@ -42,6 +47,8 @@ class KistaAdapterTest {
     private static final String KISTA_URL = "http://kista-server";
     private static final String EXPECTED_URL = KISTA_URL + "/api/internal/fida-orders";
     private static final LocalDate TRADE_DATE = LocalDate.of(2024, 1, 15);
+
+    private static final String FAILURE_PREFIX = "KISTA 전송 실패 tradeDate=2024-01-15: ";
 
     static final UUID SAVED_ID = UUID.fromString("550e8400-e29b-41d4-a716-446655440000");
     // 요청 바디 역직렬화용 — 실제 전송 JSON을 FidaOrderRequest로 되읽어 매핑을 검증
@@ -197,23 +204,23 @@ class KistaAdapterTest {
     }
 
     @Test
-    @DisplayName("응답 바디가 비어 있으면 IllegalStateException을 던진다")
+    @DisplayName("응답 바디가 비어 있으면 KistaException을 던진다")
     void sendOrders_throws_when_response_is_null() {
         mockServer.expect(requestTo(EXPECTED_URL)).andRespond(withSuccess());
 
         assertThatThrownBy(() -> adapter.sendOrders(recordWith(List.of(), List.of())))
-                .isInstanceOf(IllegalStateException.class)
-                .hasMessageContaining("id");
+                .isInstanceOf(KistaException.class)
+                .hasMessage(FAILURE_PREFIX + "KISTA 응답에 id가 없습니다");
     }
 
     @Test
-    @DisplayName("응답 id가 null이면 IllegalStateException을 던진다")
+    @DisplayName("응답 id가 null이면 KistaException을 던진다")
     void sendOrders_throws_when_response_id_is_null() {
         mockServer.expect(requestTo(EXPECTED_URL)).andRespond(withSuccess("{\"id\":null}", MediaType.APPLICATION_JSON));
 
         assertThatThrownBy(() -> adapter.sendOrders(recordWith(List.of(), List.of())))
-                .isInstanceOf(IllegalStateException.class)
-                .hasMessageContaining("id");
+                .isInstanceOf(KistaException.class)
+                .hasMessage(FAILURE_PREFIX + "KISTA 응답에 id가 없습니다");
     }
 
     @Test
@@ -264,20 +271,21 @@ class KistaAdapterTest {
     }
 
     @Test
-    @DisplayName("409 외 4xx는 HttpClientErrorException으로, 5xx는 HttpServerErrorException으로 전파한다")
-    void sendOrders_propagates_other_http_errors() {
-        mockServer.expect(requestTo(EXPECTED_URL)).andRespond(withStatus(HttpStatus.BAD_REQUEST));
-        assertThatThrownBy(() -> adapter.sendOrders(recordWith(List.of(), List.of())))
-                .isInstanceOf(HttpClientErrorException.BadRequest.class);
+    @DisplayName("409 외 4xx·5xx·연결 실패는 원인을 보존한 KistaException으로 바꾼다")
+    void sendOrders_converts_other_failures_to_kistaException() {
+        assertKistaFailure(withStatus(HttpStatus.BAD_REQUEST), HttpClientErrorException.BadRequest.class);
+        assertKistaFailure(withStatus(HttpStatus.UNPROCESSABLE_CONTENT), HttpClientErrorException.class);
+        assertKistaFailure(withServerError(), HttpServerErrorException.class);
+        assertKistaFailure(withException(new IOException("Read timed out")), ResourceAccessException.class);
+    }
 
+    private void assertKistaFailure(ResponseCreator response, Class<? extends Throwable> cause) {
         mockServer.reset();
-        mockServer.expect(requestTo(EXPECTED_URL)).andRespond(withStatus(HttpStatus.UNPROCESSABLE_CONTENT));
-        assertThatThrownBy(() -> adapter.sendOrders(recordWith(List.of(), List.of())))
-                .isInstanceOf(HttpClientErrorException.class);
+        mockServer.expect(requestTo(EXPECTED_URL)).andRespond(response);
 
-        mockServer.reset();
-        mockServer.expect(requestTo(EXPECTED_URL)).andRespond(withServerError());
         assertThatThrownBy(() -> adapter.sendOrders(recordWith(List.of(), List.of())))
-                .isInstanceOf(HttpServerErrorException.class);
+                .isInstanceOf(KistaException.class)
+                .hasCauseInstanceOf(cause)
+                .satisfies(e -> assertThat(e).hasMessage(FAILURE_PREFIX + e.getCause().getMessage()));
     }
 }

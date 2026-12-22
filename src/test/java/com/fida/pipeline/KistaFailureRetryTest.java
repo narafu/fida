@@ -70,7 +70,7 @@ class KistaFailureRetryTest {
     @Test
     @DisplayName("07:00에 KISTA 전송이 실패하면 실패 알림을 1회만 보내고 20분 뒤 재시도를 예약하며 heartbeat는 보내지 않는다")
     void kista_failure_schedules_retry() {
-        when(kista.sendOrders(any())).thenThrow(new RuntimeException("Read timed out"));
+        when(kista.sendOrders(any())).thenThrow(new KistaException("Read timed out", null));
 
         scheduler.run();
 
@@ -85,7 +85,7 @@ class KistaFailureRetryTest {
     void retry_sends_orders_when_kista_recovers() {
         var savedId = UUID.fromString("550e8400-e29b-41d4-a716-446655440000");
         when(kista.sendOrders(any()))
-                .thenThrow(new RuntimeException("Read timed out"))
+                .thenThrow(new KistaException("Read timed out", null))
                 .thenReturn(new KistaSendResult.Saved(savedId));
         scheduler.run();
         var retry = ArgumentCaptor.forClass(Runnable.class);
@@ -118,7 +118,7 @@ class KistaFailureRetryTest {
     @DisplayName("07:20 재시도는 실패한 KISTA 전송만 다시 하고 스크래핑·OCR·매매 알림은 반복하지 않는다")
     void retry_after_kista_failure_repeats_only_kista() {
         when(kista.sendOrders(any()))
-                .thenThrow(new RuntimeException("Read timed out"))
+                .thenThrow(new KistaException("Read timed out", null))
                 .thenReturn(new KistaSendResult.Saved(UUID.fromString("550e8400-e29b-41d4-a716-446655440000")));
         scheduler.run();
         var retry = ArgumentCaptor.forClass(Runnable.class);

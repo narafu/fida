@@ -5,7 +5,6 @@ import com.fida.application.port.output.KistaPort;
 import com.fida.application.port.output.NotifyPort;
 import com.fida.application.port.output.OcrPort;
 import com.fida.application.port.output.ScraperPort;
-import com.fida.domain.exception.KistaException;
 import com.fida.domain.model.KistaSendResult;
 import com.fida.domain.model.ScrapedPost;
 import com.fida.domain.model.TradingRecord;
@@ -128,16 +127,9 @@ public class TradingRecordService implements ProcessTradingRecordUseCase {
         }
     }
 
-    // KISTA 실패는 KistaException으로 전파 — 삼키면 스케줄러가 성공으로 보고 재시도를 건너뛴다. 실패 알림은 최상위(스케줄러·HTTP 핸들러) 한 곳에서만
+    // KISTA 실패(KistaException)는 삼키지 않는다 — 삼키면 성공으로 보고 재시도를 건너뛴다
     private void sendToKista(TradingRecord record) {
-        KistaSendResult result;
-        try {
-            result = kista.sendOrders(record);
-        } catch (RuntimeException e) {
-            throw new KistaException("KISTA 전송 실패 tradeDate=" + record.date() + ": " + e.getMessage(), e);
-        }
-        // 결과 알림은 try 밖 — 알림 문제를 KISTA 실패로 오인하지 않도록
-        switch (result) {
+        switch (kista.sendOrders(record)) {
             case KistaSendResult.Saved(var id) -> {
                 log.info("KISTA 전송 완료 id={} tradeDate={}", id, record.date());
                 notify.notifyKistaSuccess(record, id);

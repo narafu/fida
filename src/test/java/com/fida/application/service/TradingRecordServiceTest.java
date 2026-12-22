@@ -111,19 +111,15 @@ class TradingRecordServiceTest {
     }
 
     @Test
-    @DisplayName("KISTA 전송 실패는 KistaException(원인 보존)으로 전파해 스케줄러 재시도 대상이 된다")
-    void process_propagates_kista_failure_as_kistaException() {
+    @DisplayName("KISTA 전송 실패는 그대로 전파해 스케줄러 재시도 대상이 된다")
+    void process_propagates_kista_failure() {
         when(scraperPort.scrape()).thenReturn(samplePost);
         when(ocrPort.analyze(any())).thenReturn(sampleOrder);
-        var cause = new RuntimeException("KISTA 연결 오류");
+        var cause = new KistaException("KISTA 연결 오류", null);
         doThrow(cause).when(kistaPort).sendOrders(any());
         var service = service(RUN_DAY);
 
-        assertThatThrownBy(service::process)
-                .isInstanceOf(KistaException.class)
-                .hasCause(cause)
-                .hasMessageContaining("2024-01-15")
-                .hasMessageContaining("KISTA 연결 오류");
+        assertThatThrownBy(service::process).isSameAs(cause);
 
         // 앞 단계(매매 알림)는 KISTA 실패와 무관하게 수행된다
         verify(notifyPort).notify(any());
@@ -161,7 +157,7 @@ class TradingRecordServiceTest {
     void process_does_not_notify_when_sendOrders_throws() {
         when(scraperPort.scrape()).thenReturn(samplePost);
         when(ocrPort.analyze(any())).thenReturn(sampleOrder);
-        var cause = new RuntimeException("KISTA 연결 오류");
+        var cause = new KistaException("KISTA 연결 오류", null);
         doThrow(cause).when(kistaPort).sendOrders(any());
         var service = service(RUN_DAY);
 
@@ -194,7 +190,7 @@ class TradingRecordServiceTest {
         when(ocrPort.analyze(any())).thenReturn(sampleOrder);
         var notifyError = new RuntimeException("알림 실패");
         doThrow(notifyError).when(notifyPort).notify(any());
-        doThrow(new RuntimeException("KISTA 연결 오류")).when(kistaPort).sendOrders(any());
+        doThrow(new KistaException("KISTA 연결 오류", null)).when(kistaPort).sendOrders(any());
         var service = service(RUN_DAY);
 
         assertThatThrownBy(service::process).isSameAs(notifyError);
@@ -280,7 +276,7 @@ class TradingRecordServiceTest {
         when(scraperPort.scrape()).thenReturn(samplePost);
         when(ocrPort.analyze(any())).thenReturn(sampleOrder);
         when(kistaPort.sendOrders(any()))
-                .thenThrow(new RuntimeException("Read timed out"))
+                .thenThrow(new KistaException("Read timed out", null))
                 .thenReturn(new KistaSendResult.Saved(sampleKistaId));
         var service = service(RUN_DAY);
         assertThatThrownBy(service::process).isInstanceOf(KistaException.class);
@@ -320,7 +316,7 @@ class TradingRecordServiceTest {
         when(ocrPort.analyze(any())).thenReturn(sampleOrder);
         doThrow(new RuntimeException("텔레그램 실패")).when(notifyPort).notify(any());
         when(kistaPort.sendOrders(any()))
-                .thenThrow(new RuntimeException("Read timed out"))
+                .thenThrow(new KistaException("Read timed out", null))
                 .thenReturn(new KistaSendResult.Saved(sampleKistaId));
         var service = service(RUN_DAY);
         assertThatThrownBy(service::process).hasMessage("텔레그램 실패");
@@ -360,7 +356,7 @@ class TradingRecordServiceTest {
         var clock = new MovableClock(RUN_DAY.instant());
         when(scraperPort.scrape()).thenReturn(samplePost);
         when(ocrPort.analyze(any())).thenReturn(sampleOrder);
-        when(kistaPort.sendOrders(any())).thenThrow(new RuntimeException("Read timed out"));
+        when(kistaPort.sendOrders(any())).thenThrow(new KistaException("Read timed out", null));
         var service = service(clock);
         assertThatThrownBy(service::process).isInstanceOf(KistaException.class);
         clock.set(clockAt(2024, 1, 16).instant());
@@ -417,7 +413,7 @@ class TradingRecordServiceTest {
         when(scraperPort.scrape()).thenReturn(samplePost);
         when(ocrPort.analyze(any())).thenReturn(sampleOrder);
         when(kistaPort.sendOrders(any()))
-                .thenThrow(new RuntimeException("Read timed out"))
+                .thenThrow(new KistaException("Read timed out", null))
                 .thenReturn(new KistaSendResult.Saved(sampleKistaId));
         var service = service(RUN_DAY);
         assertThatThrownBy(service::process).isInstanceOf(KistaException.class);
