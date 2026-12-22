@@ -53,7 +53,7 @@ public class GeminiVisionAdapter implements OcrPort {
                 }
                 // 운영 사례(2026-08-14): holdings 관련 필드를 통째로 누락한 채 SELL 주문만 파싱되는 경우가 있어,
                 // 남은 재시도가 있으면 Gemini에 다시 요청해 완전한 응답을 한 번 더 시도한다
-                if (isHoldingsSuspiciouslyMissing(result.order()) && attempt < MAX_RETRIES) {
+                if (result.order().hasSellWithoutHoldings() && attempt < MAX_RETRIES) {
                     suspicious = result;
                     log.warn("holdings=0인데 SELL 주문 존재 (시도 {}/{}) — Gemini 재요청", attempt, MAX_RETRIES);
                     continue;
@@ -90,10 +90,6 @@ public class GeminiVisionAdapter implements OcrPort {
     private ParsedOrder accept(OcrResultReconciler.Result result) {
         result.warnings().forEach(notifyPort::notifyOcrWarning);
         return result.order();
-    }
-
-    private boolean isHoldingsSuspiciouslyMissing(ParsedOrder order) {
-        return order.holdings() == 0 && !order.sellOrders().isEmpty();
     }
 
     private void sleepQuietly(long millis) {

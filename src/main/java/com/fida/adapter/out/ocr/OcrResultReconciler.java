@@ -41,10 +41,6 @@ final class OcrResultReconciler {
         String orderTableError = validateOrderTables(raw.orderTables());
         List<OrderItem> buyOrders = orderTableError == null ? rowsOf(raw.orderTables(), BUY_LABEL) : List.of();
         List<OrderItem> sellOrders = orderTableError == null ? rowsOf(raw.orderTables(), SELL_LABEL) : List.of();
-        // holdings=0 & sell 존재 시 OCR 오파싱 가능성 — 원문은 GeminiResponseParser가 INFO로 남김
-        if (holdings == 0 && !sellOrders.isEmpty()) {
-            log.warn("holdings=0 인데 SELL 주문 존재 — 원시 결과: {}", raw);
-        }
         // "현사이클 시작"과 "시즌 시작원금" 행을 혼동한 운영 사례 재발 감지
         if (currentCycleStart != null && raw.seasonStartCapital() != null
                 && currentCycleStart.compareTo(raw.seasonStartCapital()) == 0) {
@@ -56,6 +52,10 @@ final class OcrResultReconciler {
 
         ParsedOrder order = new ParsedOrder(buyOrders, sellOrders, currentCycleStart,
                 resolveCurrentCycleRealizedPnl(raw, warnings), avgPrice, holdings);
+        // holdings=0 & sell 존재 시 OCR 오파싱 가능성 — 원문은 GeminiResponseParser가 INFO로 남김
+        if (order.hasSellWithoutHoldings()) {
+            log.warn("holdings=0 인데 SELL 주문 존재 — 원시 결과: {}", raw);
+        }
         return new Result(order, List.copyOf(warnings), orderTableError);
     }
 

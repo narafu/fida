@@ -165,4 +165,13 @@ class DomainModelTest {
         post.requireNotOlderThan(LocalDate.of(2024, 1, 15));
         post.requireNotOlderThan(LocalDate.of(2024, 1, 13));
     }
+
+    @Test
+    @DisplayName("ParsedOrder.hasSellWithoutHoldings는 보유가 0인데 매도 주문이 있을 때만 참이다")
+    void parsedOrder_hasSellWithoutHoldings() {
+        var sell = List.of(OrderItem.of(BigDecimal.TEN, "1"));
+        assertThat(new ParsedOrder(List.of(), sell, BigDecimal.TEN, null, null, 0).hasSellWithoutHoldings()).isTrue();
+        assertThat(new ParsedOrder(List.of(), sell, BigDecimal.TEN, null, null, 1).hasSellWithoutHoldings()).isFalse();
+        assertThat(new ParsedOrder(List.of(), List.of(), BigDecimal.TEN, null, null, 0).hasSellWithoutHoldings()).isFalse();
+    }
 }
