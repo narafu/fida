@@ -15,6 +15,9 @@ import org.springframework.web.client.RestClient;
 import tools.jackson.databind.json.JsonMapper;
 
 import java.math.BigDecimal;
+import java.nio.charset.StandardCharsets;
+import java.security.MessageDigest;
+import java.util.HexFormat;
 import java.util.List;
 import java.util.Map;
 
@@ -84,6 +87,15 @@ class GeminiVisionAdapterTest {
         adapter.analyze(new byte[]{1, 2, 3});
 
         mockServer.verify();
+    }
+
+    @Test
+    @DisplayName("프롬프트가 의도치 않게 바뀌지 않는다 — 바꿀 때는 보관 이미지 재생 비교(OcrReplayRunner)를 거친 뒤 해시를 갱신한다")
+    void prompt_is_unchanged() throws Exception {
+        byte[] digest = MessageDigest.getInstance("SHA-256").digest(GeminiClient.PROMPT.getBytes(StandardCharsets.UTF_8));
+
+        assertThat(HexFormat.of().formatHex(digest))
+                .isEqualTo("83c6ddb0d73f94e5e557e2433ad0fee5e2aeb2bbf4e0a8c0346fc7d4e61a5dcb");
     }
 
     @Test

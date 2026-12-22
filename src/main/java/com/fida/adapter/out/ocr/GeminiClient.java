@@ -13,10 +13,15 @@ import org.springframework.web.client.HttpServerErrorException;
 import org.springframework.web.client.RestClient;
 import org.springframework.web.client.RestClientException;
 
+import java.io.IOException;
+import java.io.InputStream;
+import java.io.UncheckedIOException;
+import java.nio.charset.StandardCharsets;
 import java.util.Base64;
 import java.util.HexFormat;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 
 // Gemini generateContent 1회 호출 — 재시도 판단은 호출자(GeminiVisionAdapter) 몫
 @Slf4j
@@ -28,50 +33,8 @@ class GeminiClient {
     private static final String ENDPOINT =
             "https://generativelanguage.googleapis.com/v1beta/models/gemini-3.8-flash:generateContent";
 
-    static final String PROMPT = """
-            이 이미지는 주식 매매표입니다. 아래 JSON 형식으로만 응답하세요. <> 안은 값의 타입 설명이며, 값이 없으면 null:
-            {
-              "order_tables": [{"header": <표 헤더 문자열>, "rows": [{"price": <숫자|null>, "qty": <정수|"ALL"|null>}]}],
-              "current_cycle_start": <금액|null>,
-              "season_start_capital": <금액|null>,
-              "capital_rows": [{"label": <라벨 문자열>, "value": <금액>}],
-              "performance_rows": [{"label": <라벨 문자열>, "value": <숫자>}],
-              "current_cycle_realized_pnl": <금액|null>,
-              "avg_price": <숫자|null>,
-              "holding_qty": <정수|null>,
-              "cumulative_qty": <정수|null>,
-              "buy_qty": <정수|null>
-            }
-
-            [공통 원칙]
-            - 매매표 레이아웃은 날짜마다 달라질 수 있음. 각 항목은 화면 위치가 아니라 라벨 텍스트로 찾을 것
-            - 해당 라벨이 이미지에 없으면 비슷한 다른 항목으로 추측하지 말고 null
-            - 금액과 수량을 구분할 것: 수량 필드(qty, holding_qty, cumulative_qty, buy_qty)는 항상 정수 개수. "$"가 붙은 금액, 소수점이 있는 값, "%" 비율은 수량 필드에 절대 넣지 말 것
-            - 라벨에 "누적"이 들어가도 "누적실현수익"·"총 수익률"은 금액/비율이며 수량(누적개수)이 아님
-            - 데이터가 없거나 "-"이면 null
-            - "남은전부"/"전부"/"ALL"은 "ALL"
-            - 달러기호($)/콤마(,) 제거하고 숫자만, 소수점 유지
-
-            [매수·매도 표]
-            - 이미지에 "Limit Vwap" 블록이 여러 개 있음. 블록마다 order_tables 원소 하나를 위에서부터 순서대로 입력
-            - header: 그 블록 안 가격 열 제목 텍스트를 보이는 그대로 옮김(예: "매수가", "매도가"). 매수/매도 여부는 위치나 값 유무로 추측하지 말고 오직 이 헤더 글자로 판단
-            - rows: 그 헤더 바로 아래의 물리적 행을 위에서부터 빠짐없이 입력. 빈 행(가격·수량 모두 "-" 또는 공란)도 생략하지 말고 {"price": null, "qty": null}로 입력
-            - 한 블록의 행을 다른 블록 rows에 옮기지 말 것. 매수가 블록이 비어 있고 매도가 블록에만 값이 있으면 매수가 rows는 전부 null, 매도가 rows에 값을 넣음
-            - 각 행의 가격이나 수량이 "-"이면 해당 항목은 null
-            - rows에는 반드시 해당 헤더 아래 두 열(가격·개수)만 사용. 종가/평단/실현수익 등 다른 표의 숫자는 절대 포함 금지
-
-            [자금·성과 항목]
-            - current_cycle_start: 정확히 "현사이클 시작 $" 라벨(달러기호 포함) 행의 금액만 사용. "XXXX 시작원금 $"(연도·시즌+시작원금) 라벨 행이 별도로 있을 수 있으며 값이 다름 — 해당 행은 사용 금지. "현사이클시작"(공백·달러기호 없음, 보통 좌측 상단) 라벨 행은 사이클 시작 날짜(M/D 형식, 예: 7/10)이며 전혀 다른 항목 — 반드시 제외. 날짜가 아닌 금액임.
-            - season_start_capital: "XXXX 시작원금 $"/"시즌N 시작원금" 라벨 행의 금액. 그런 행이 없고 상단 안내문에 "원금 N 달러로 ... 시작" 문장이 있으면 그 N. 둘 다 없으면 null. current_cycle_start와 혼동 검증용이므로 별도로 기록
-            - capital_rows: "현사이클 시작 $"·"잔금 $"·"시작원금" 등 자금 라벨 행을 표 위치(오른쪽 상단·하단 등)와 무관하게 보이는 그대로 모두 기록. 예: [{"label":"시즌1 시작원금","value":10000.00},{"label":"현사이클 시작","value":11783.18},{"label":"잔금","value":8283.77}]. "현사이클 차수"(예: 31차)는 금액이 아니므로 제외. 이미지 맨 위 요약줄·좌측 상단의 "현사이클시작 | N/M"(분수 형태, 금액 아님) 또는 "현사이클시작 | 7/10"(날짜 형태, 금액 아님)은 자금 표와 다른 별개 항목이므로 capital_rows에 절대 포함하지 말 것
-            - performance_rows: 성과 관련 라벨 행(종가·평단/보유 평단·당일실현·현사이클 실현수익·시즌N 실현수익·시즌N 실현수익률·총 수익률·누적실현수익 등)을 보이는 그대로 모두 기록. 값이 0.00이어도 그대로 기록(생략 금지), 값이 비어있으면 value는 null. 예: [{"label":"종가","value":65.23},{"label":"평단","value":64.684},{"label":"당일실현","value":null},{"label":"현사이클 실현수익","value":0.00},{"label":"누적실현수익","value":4347.11}]
-            - current_cycle_realized_pnl: performance_rows와 별개로 정확히 "현사이클 실현수익 $" 라벨 행의 값만 사용(참고용 필드, performance_rows가 신뢰 소스). 인접한 "당일실현 $"(당일분)·"누적실현수익"·"총 수익률"·"2026 실현수익 $"(연간 누적)·"연간 실현수익 $"·"시즌N 실현수익 $"·"시즌N 실현수익률" 등 다른 실현수익/수익률 항목은 절대 사용 금지. 값이 0.00이어도 그대로 사용. 음수일 수도 있음.
-            - avg_price: "평단" 또는 "보유 평단" 라벨 옆 셀 값만 사용. 비어있거나 보유 개수가 0이면 null. 종가/현재가 등 다른 가격 사용 금지
-
-            [보유 수량 항목]
-            - holding_qty: 정확히 "보유개수" 또는 "현재 보유 개수" 라벨 행의 값. 라벨이 보이는데 값이 0이면 0, 라벨 자체가 없으면 반드시 null(0으로 채우지 말 것). "매수개수"/"직전 매매 개수" 값을 복사하지 말 것
-            - cumulative_qty: 정확히 "누적개수" 라벨 행의 값(양수 정수). "N 배수 예시" 섹션에도 누적개수가 표시되는 경우가 있으나 그 섹션은 무시. "누적개수" 라벨이 없으면 반드시 null — "누적실현수익" 등 금액 행의 숫자를 대신 쓰지 말 것
-            - buy_qty: 정확히 "매수개수" 라벨 행의 값. 음수일 수 있음. 없으면 null""";
+    // 바꾸려면 보관 이미지 재생 비교(OcrReplayRunner)를 먼저 돌린다 — 테스트가 내용을 해시로 고정한다
+    static final String PROMPT = loadPrompt("/ocr/gemini-prompt.txt");
 
     private final RestClient restClient; // Gemini HTTP 호출 (공용 빈 RestClientConfig)
     @Value("${gemini.api-key}")
@@ -113,6 +76,15 @@ class GeminiClient {
             throw new OcrException("Gemini 응답 텍스트 없음");
         }
         return text;
+    }
+
+    // 파일 끝 개행은 프롬프트에 넣지 않는다
+    private static String loadPrompt(String path) {
+        try (InputStream in = GeminiClient.class.getResourceAsStream(path)) {
+            return new String(Objects.requireNonNull(in, path).readAllBytes(), StandardCharsets.UTF_8).stripTrailing();
+        } catch (IOException e) {
+            throw new UncheckedIOException("프롬프트를 읽지 못했습니다: " + path, e);
+        }
     }
 
     private Object buildRequest(byte[] image) {
