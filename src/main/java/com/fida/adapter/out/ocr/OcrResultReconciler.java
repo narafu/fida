@@ -205,11 +205,15 @@ final class OcrResultReconciler {
             return block(mismatch);
         }
         // 보유 수량이나 평단을 믿을 수 없으면 추정치가 실제보다 작을 수 있다 — 정상 금액은 커 보이고 너무 작은 금액은 정상으로 보인다
-        boolean tooSmall = currentCycleStart.compareTo(estimate) < 0;
-        if (mismatch != null && (tooSmall || seasonMismatch != null)) {
-            return block(tooSmall ? mismatch : seasonMismatch);
+        if (mismatch != null && currentCycleStart.compareTo(estimate) < 0) {
+            return block(mismatch);
         }
-        // 두 기준 중 하나만 어긋나면 어느 쪽이 맞는지 알 수 없어 경고만 한다
+        // 시즌 시작원금보다 너무 작거나, 두 기준 모두에서 너무 크면 막는다
+        if (seasonMismatch != null
+                && (mismatch != null || currentCycleStart.compareTo(raw.seasonStartCapital()) < 0)) {
+            return block(seasonMismatch);
+        }
+        // 한쪽 기준에서만 너무 크면 어느 쪽이 맞는지 알 수 없어 경고만 한다
         String oneSided = mismatch != null ? mismatch : seasonMismatch;
         if (oneSided != null) {
             warn(warnings, oneSided + "KISTA 값 확인 필요");

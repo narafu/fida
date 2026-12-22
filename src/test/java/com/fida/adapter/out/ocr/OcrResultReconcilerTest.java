@@ -320,13 +320,13 @@ class OcrResultReconcilerTest {
 
     @ParameterizedTest
     @ValueSource(strings = {"cycle-start-basis-without-avg-price", "cycle-start-basis-without-holdings"})
-    @DisplayName("추정치가 불완전하면 너무 작은 금액도 가려진다 — 시즌 시작원금과 어긋나면 경고한다")
-    void reconcile_warns_when_small_amount_is_hidden_by_incomplete_estimate(String fixture) {
+    @DisplayName("추정치가 불완전해 너무 작은 금액이 정상으로 보여도 시즌 시작원금의 1/5 미만이면 막는다")
+    void reconcile_rejects_small_amount_hidden_by_incomplete_estimate(String fixture) {
         // 정상값 14533.60의 1/10 — 잔금 1934.92만으로 추정하면 정상으로 보인다
         var reconciled = reconcileText(OcrFixtures.load(fixture).replace("14533.60", "1453.36"));
 
-        assertThat(reconciled.implausibleCycleStart()).isNull();
-        assertThat(reconciled.warnings()).filteredOn(w -> w.contains("이상치 의심")).hasSize(1);
+        assertThat(reconciled.implausibleCycleStart()).contains("current_cycle_start=1453.36", "시즌 시작원금");
+        assertThat(reconciled.warnings()).noneMatch(w -> w.contains("이상치 의심"));
     }
 
     @Test
