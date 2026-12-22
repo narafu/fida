@@ -58,7 +58,7 @@ class GlobalExceptionHandlerTest {
                 arguments(new RunInProgressException(), 409, "Run In Progress", "다른 실행이 진행 중이라 이번 실행을 거절했습니다"),
                 arguments(new ScraperException("Fanding 로그인 실패"), 503, "Scraper Unavailable", "Fanding 로그인 실패"),
                 arguments(new StalePostException("새 게시글 없음"), 503, "No New Post", "새 게시글 없음"),
-                arguments(new OcrValidationException("OCR 결과 검증 실패"), 422, "OCR Result Invalid", "OCR 결과 검증 실패"),
+                arguments(new OcrValidationException("금액 이상"), 422, "OCR Result Invalid", "OCR 결과 검증 실패(알림·KISTA 전송 보류): 금액 이상"),
                 arguments(new OcrException("Gemini JSON 파싱 실패"), 503, "OCR Failed", "Gemini JSON 파싱 실패"),
                 arguments(new KistaException("KISTA 전송 실패", null), 503, "KISTA Send Failed", "KISTA 전송 실패"),
                 arguments(new NotifyException("텔레그램 원문 사유", null), 503, "Notify Unavailable", "텔레그램 알림 실패"),

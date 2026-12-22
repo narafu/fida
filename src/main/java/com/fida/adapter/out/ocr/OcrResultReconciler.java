@@ -29,8 +29,12 @@ final class OcrResultReconciler {
     private static final String BUY_LABEL = "매수";
     private static final String SELL_LABEL = "매도";
 
-    // 보정 결과 + 알림 대상 경고 + order_tables 구조 오류(정상이면 null — 있으면 결과를 채택하지 말고 재요청)
-    record Result(ParsedOrder order, List<String> warnings, String orderTableError) {}
+    record Result(
+            ParsedOrder order,
+            List<String> warnings, // 알림 대상 경고
+            String orderTableError, // order_tables 구조 오류 — 정상이면 null, 있으면 결과를 채택하지 말고 재요청
+            String implausibleCycleStart // 현사이클 시작 금액이 추정치와 크게 어긋난 사유 — 정상이면 null, 있으면 전송을 막는다
+    ) {}
 
     static Result reconcile(GeminiOrderResult raw) {
         List<String> warnings = new ArrayList<>(); // 호출자가 알림으로 보낼 경고
@@ -48,7 +52,7 @@ final class OcrResultReconciler {
                     + ") — \"현사이클 시작\"/\"시즌 시작원금\" 혼동 파싱 가능성, KISTA 값 확인 필요");
         }
         // 운영 사례(2026-07-30): 이미지 숫자 자체를 오판독해 현사이클 시작이 실제보다 10배 가까이 크게 나온 사례 재발 감지
-        checkCurrentCycleStartPlausibility(raw, warnings, currentCycleStart, holdings, avgPrice);
+        String implausibleCycleStart = checkCycleStart(raw, warnings, currentCycleStart, holdings, avgPrice);
 
         ParsedOrder order = new ParsedOrder(buyOrders, sellOrders, currentCycleStart,
                 resolveCurrentCycleRealizedPnl(raw, warnings), avgPrice, holdings);
@@ -56,7 +60,7 @@ final class OcrResultReconciler {
         if (order.hasSellWithoutHoldings()) {
             log.warn("holdings=0 인데 SELL 주문 존재 — 원시 결과: {}", raw);
         }
-        return new Result(order, List.copyOf(warnings), orderTableError);
+        return new Result(order, List.copyOf(warnings), orderTableError, implausibleCycleStart);
     }
 
     private static void warn(List<String> warnings, String warning) {
@@ -168,11 +172,11 @@ final class OcrResultReconciler {
                 .orElse(null);
     }
 
-    private static void checkCurrentCycleStartPlausibility(GeminiOrderResult raw, List<String> warnings,
-                                                           BigDecimal currentCycleStart, int holdings,
-                                                           BigDecimal avgPrice) {
+    // 추정치와 크게 어긋나면 전송을 막을 사유를 돌려준다 — KISTA에는 처음 저장된 값이 남아 나중에 고쳐 보낼 수 없다
+    private static String checkCycleStart(GeminiOrderResult raw, List<String> warnings,
+                                          BigDecimal currentCycleStart, int holdings, BigDecimal avgPrice) {
         if (currentCycleStart == null) {
-            return;
+            return null;
         }
         BigDecimal cashBalance = findRowValue(raw.capitalRows(), "잔금");
         // 잔금 표를 못 읽은 경우(우측 자금 표 전체 누락 등) 시즌 시작원금을 대체 기준선으로 사용
@@ -180,14 +184,28 @@ final class OcrResultReconciler {
                 ? cashBalance.add(avgPrice != null ? avgPrice.multiply(BigDecimal.valueOf(holdings)) : BigDecimal.ZERO)
                 : raw.seasonStartCapital();
         if (expected == null || expected.compareTo(BigDecimal.ZERO) <= 0) {
-            return;
+            return null;
         }
         BigDecimal ratio = currentCycleStart.divide(expected, 4, RoundingMode.HALF_UP);
-        if (ratio.compareTo(CURRENT_CYCLE_START_RATIO_MAX) > 0 || ratio.compareTo(CURRENT_CYCLE_START_RATIO_MIN) < 0) {
-            String basisLabel = cashBalance != null ? "잔금+보유평가액 추정치" : "시즌 시작원금 기준(잔금 미확보)";
-            warn(warnings, "OCR current_cycle_start 이상치 의심: current_cycle_start=" + currentCycleStart
-                    + ", " + basisLabel + "=" + expected + " (비율=" + ratio + ") — 이미지 오판독 가능성, KISTA 값 확인 필요");
+        boolean tooLarge = ratio.compareTo(CURRENT_CYCLE_START_RATIO_MAX) > 0;
+        boolean tooSmall = ratio.compareTo(CURRENT_CYCLE_START_RATIO_MIN) < 0;
+        if (!tooLarge && !tooSmall) {
+            return null;
         }
+        String basisLabel = cashBalance != null ? "잔금+보유평가액 추정치" : "시즌 시작원금 기준(잔금 미확보)";
+        String reason = "OCR current_cycle_start 이상치 의심: current_cycle_start=" + currentCycleStart
+                    + ", " + basisLabel + "=" + expected + " (비율=" + ratio + ") — 이미지 오판독 가능성, KISTA 값 확인 필요";
+        // 보유 수량이나 평단을 못 읽으면 추정치가 실제보다 작다 — 정상 금액도 커 보일 수 있어 막지 않고 경고만 한다
+        if (tooLarge && cashBalance != null && !isHoldingsValueKnown(raw, holdings, avgPrice)) {
+            warn(warnings, reason);
+            return null;
+        }
+        log.warn("{}", reason);
+        return reason;
+    }
+
+    private static boolean isHoldingsValueKnown(GeminiOrderResult raw, int holdings, BigDecimal avgPrice) {
+        return holdings > 0 ? avgPrice != null : raw.holdingQty() != null || raw.cumulativeQty() != null;
     }
 
     private static BigDecimal resolveCurrentCycleRealizedPnl(GeminiOrderResult raw, List<String> warnings) {

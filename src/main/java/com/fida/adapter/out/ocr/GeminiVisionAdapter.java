@@ -3,6 +3,7 @@ package com.fida.adapter.out.ocr;
 import com.fida.application.port.output.NotifyPort;
 import com.fida.application.port.output.OcrPort;
 import com.fida.domain.exception.OcrException;
+import com.fida.domain.exception.OcrValidationException;
 import com.fida.domain.model.ParsedOrder;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -76,6 +77,10 @@ class GeminiVisionAdapter implements OcrPort {
     // 최종 채택한 결과의 경고만 알림 — 재요청으로 버린 시도의 경고는 로그로만 남는다
     private ParsedOrder accept(OcrResultReconciler.Result result) {
         result.warnings().forEach(notifyPort::notifyOcrWarning);
+        // 같은 이미지는 다시 물어도 거의 같은 답이라 바로 재요청하지 않는다 — 실행 실패로 전파해 07:20에 전체를 다시 탄다
+        if (result.implausibleCycleStart() != null) {
+            throw new OcrValidationException(result.implausibleCycleStart());
+        }
         return result.order();
     }
 

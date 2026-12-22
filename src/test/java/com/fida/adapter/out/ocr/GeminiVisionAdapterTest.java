@@ -2,6 +2,7 @@ package com.fida.adapter.out.ocr;
 
 import com.fida.application.port.output.NotifyPort;
 import com.fida.domain.exception.OcrException;
+import com.fida.domain.exception.OcrValidationException;
 import com.fida.domain.model.ParsedOrder;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
@@ -515,6 +516,19 @@ class GeminiVisionAdapterTest {
 
         assertThat(adapter.analyze(new byte[]{1}).holdings()).isEqualTo(35);
         mockServer.verify();
+    }
+
+    @Test
+    @DisplayName("현사이클 시작 금액이 추정치와 크게 어긋나면 재요청 없이 검증 실패로 막는다")
+    void analyze_rejects_implausible_cycle_start() {
+        expectResponses(withSuccess(envelope("cycle-start-implausible"), MediaType.APPLICATION_JSON));
+
+        assertThatThrownBy(() -> adapter.analyze(new byte[]{1}))
+                .isInstanceOf(OcrValidationException.class)
+                .hasMessageStartingWith("OCR 결과 검증 실패(알림·KISTA 전송 보류): OCR current_cycle_start 이상치 의심: current_cycle_start=143467.67");
+
+        mockServer.verify();
+        verifyNoInteractions(notifyPort); // 사유는 실패 알림 한 건으로 나간다
     }
 
     private void expectResponses(ResponseCreator... responses) {
