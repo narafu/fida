@@ -1,12 +1,11 @@
 package com.fida.adapter.in.web;
 
-import tools.jackson.databind.json.JsonMapper;
 import com.fida.domain.exception.KistaException;
+import com.fida.domain.exception.NotifyException;
 import com.fida.domain.exception.OcrException;
 import com.fida.domain.exception.OcrValidationException;
 import com.fida.domain.exception.ScraperException;
 import com.fida.domain.exception.StalePostException;
-import com.fida.domain.exception.NotifyException;
 import com.fida.domain.port.out.NotifyPort;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -20,6 +19,7 @@ import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
 import org.springframework.web.client.HttpStatusCodeException;
 import org.springframework.web.client.RestClientException;
+import tools.jackson.databind.json.JsonMapper;
 
 import java.io.IOException;
 

@@ -1,12 +1,12 @@
 package com.fida.adapter.out.ocr;
 
-import tools.jackson.databind.json.JsonMapper;
-import tools.jackson.databind.annotation.JsonDeserialize;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.ValueSource;
+import tools.jackson.databind.annotation.JsonDeserialize;
+import tools.jackson.databind.json.JsonMapper;
 
 import java.math.BigDecimal;
 

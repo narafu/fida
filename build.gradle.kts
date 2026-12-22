@@ -2,6 +2,7 @@ plugins {
     java
     alias(libs.plugins.spring.boot)
     alias(libs.plugins.spring.dependency.mgmt)
+    alias(libs.plugins.spotless)
 }
 
 group = "com.fida"
@@ -51,4 +52,14 @@ tasks.named<Test>("test") {
     systemProperty("junit.jupiter.execution.parallel.enabled", "true")
     systemProperty("junit.jupiter.execution.parallel.mode.default", "concurrent")
     systemProperty("junit.jupiter.execution.parallel.config.strategy", "dynamic")
+}
+
+// import 순서·공백만 맞춘다 — 전체 재포맷은 하지 않는다
+spotless {
+    java {
+        importOrder("", "javax|java", "\\#")
+        removeUnusedImports()
+        trimTrailingWhitespace()
+        endWithNewline()
+    }
 }

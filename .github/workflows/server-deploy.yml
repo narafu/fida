@@ -34,7 +34,8 @@ jobs:
 
       - uses: gradle/actions/setup-gradle@e8fca55a592a1b6a1217db26eec54c8faaf5aceb # v6.5.0
 
-      - run: bash gradlew test
+      # 전체 테스트 + Spotless(import 순서·공백) 검사
+      - run: bash gradlew check
 
       # 사이드카 순수 함수 단위 테스트 — 브라우저·npm ci 없이 node 내장 테스트 러너로 돈다
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
