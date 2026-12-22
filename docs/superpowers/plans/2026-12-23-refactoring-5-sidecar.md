@@ -36,7 +36,7 @@
 - [x] 1. 사이드카: 테스트(코드 추출, 로그인 실패, 최신 글 선택, 날짜 해석, 이미지 없음)를 먼저 쓰고 모듈을 나눈다
 - [x] 2. Java: `ScrapeResponse.code`, `SidecarFailure`를 코드 우선·문구 fallback으로 바꾼다. 500 본문이 JSON이 아니어도 원래 오류를 잃지 않는다
 - [x] 3. 실제 Chrome으로 로컬 페이지를 읽어 분리 전후 결과를 비교한다
-- [ ] 4. `playwright-server/CLAUDE.md` 갱신, 전체 검사, 리뷰 1회(`f5fdc07`과 전송 차단 보강 포함), 로컬 main 병합
+- [x] 4. `playwright-server/CLAUDE.md` 갱신, 전체 검사, 리뷰 1회(`f5fdc07`과 전송 차단 보강 포함), 로컬 main 병합
 
 ## 다음 배포에서
 

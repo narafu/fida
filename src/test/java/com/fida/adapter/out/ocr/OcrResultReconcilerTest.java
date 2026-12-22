@@ -318,6 +318,27 @@ class OcrResultReconcilerTest {
         assertThat(reconciled.warnings()).filteredOn(w -> w.contains("금액을 검증하지 못함")).hasSize(1);
     }
 
+    @ParameterizedTest
+    @ValueSource(strings = {"cycle-start-basis-without-avg-price", "cycle-start-basis-without-holdings"})
+    @DisplayName("추정치가 불완전하면 너무 작은 금액도 가려진다 — 시즌 시작원금과 어긋나면 경고한다")
+    void reconcile_warns_when_small_amount_is_hidden_by_incomplete_estimate(String fixture) {
+        // 정상값 14533.60의 1/10 — 잔금 1934.92만으로 추정하면 정상으로 보인다
+        var reconciled = reconcileText(OcrFixtures.load(fixture).replace("14533.60", "1453.36"));
+
+        assertThat(reconciled.implausibleCycleStart()).isNull();
+        assertThat(reconciled.warnings()).filteredOn(w -> w.contains("이상치 의심")).hasSize(1);
+    }
+
+    @Test
+    @DisplayName("보유 0과 누적개수가 모순이면 추정치를 믿지 않고 정상 금액을 막지 않는다")
+    void reconcile_does_not_reject_when_quantities_conflict() {
+        var reconciled = reconcileText(OcrFixtures.load("cycle-start-basis-without-holdings")
+                .replace("\"holding_qty\":null", "\"holding_qty\":0,\"cumulative_qty\":91"));
+
+        assertThat(reconciled.implausibleCycleStart()).isNull();
+        assertThat(reconciled.warnings()).filteredOn(w -> w.contains("이상치 의심")).hasSize(1);
+    }
+
     @Test
     @DisplayName("보유 수량이 음수로 읽히면 버리고 누적개수를 쓴다")
     void reconcile_ignores_negative_holdings() {
