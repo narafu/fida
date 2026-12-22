@@ -10,7 +10,7 @@
 | `ParsedOrder` 필드 | `OcrResultReconciler` 보정 로직 |
 | `TradingRecord` 필드 | `TelegramAdapter` 메시지 포맷, `FidaOrderRequest` |
 | 새 환경변수 | `.env.example` (변수마다 주석 한 줄) |
-| 옵셔널 아웃바운드 어댑터 | `application.yml`에 `url: ${VAR:}` + `@ConditionalOnProperty("x.url")` + `Optional<XxxPort>` 주입 |
+| 옵셔널 아웃바운드 어댑터 | `application.yml`에 `url: ${VAR:}`, 빈 값이면 어댑터가 호출을 생략(`HeartbeatAdapter`) |
 
 ## 아웃바운드 OCR
 

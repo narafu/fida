@@ -2,6 +2,7 @@ package com.fida.architecture;
 
 import com.tngtech.archunit.core.domain.JavaClasses;
 import com.tngtech.archunit.core.importer.ClassFileImporter;
+import com.tngtech.archunit.core.importer.ImportOption;
 import com.tngtech.archunit.lang.ArchRule;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.DisplayName;
@@ -18,21 +19,20 @@ class HexagonalArchitectureTest {
 
     @BeforeAll
     static void setUp() {
-        classes = new ClassFileImporter().importPackages("com.fida");
+        // 운영 코드만 검사한다 — 테스트 클래스는 규칙 대상이 아니다
+        classes = new ClassFileImporter()
+                .withImportOption(new ImportOption.DoNotIncludeTests())
+                .importPackages("com.fida");
     }
 
     @Test
-    @DisplayName("도메인은 외부 레이어와 Spring에 의존하지 않는다")
-    void domain_must_not_depend_on_outer_layers() {
-        ArchRule rule = noClasses()
+    @DisplayName("도메인은 JDK와 도메인 자신에만 의존한다")
+    void domain_must_depend_only_on_jdk_and_itself() {
+        classes()
                 .that().resideInAPackage("com.fida.domain..")
-                .should().dependOnClassesThat()
-                .resideInAnyPackage(
-                        "com.fida.application..",
-                        "com.fida.adapter..",
-                        "org.springframework.."
-                );
-        rule.check(classes);
+                .should().onlyDependOnClassesThat()
+                .resideInAnyPackage("com.fida.domain..", "java..")
+                .check(classes);
     }
 
     @Test
@@ -70,6 +70,16 @@ class HexagonalArchitectureTest {
     void outbound_adapters_must_not_depend_on_each_other() {
         slices().matching("com.fida.adapter.out.(*)..")
                 .should().notDependOnEachOther()
+                .check(classes);
+    }
+
+    @Test
+    @DisplayName("아웃바운드 어댑터는 application 서비스에 의존하지 않는다")
+    void outbound_adapters_must_not_depend_on_application_services() {
+        noClasses()
+                .that().resideInAPackage("com.fida.adapter.out..")
+                .should().dependOnClassesThat()
+                .resideInAPackage("com.fida.application.service..")
                 .check(classes);
     }
 
