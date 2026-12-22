@@ -6,7 +6,6 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 import org.springframework.http.MediaType;
-import org.springframework.test.util.ReflectionTestUtils;
 import org.springframework.test.web.client.MockRestServiceServer;
 import org.springframework.web.client.RestClient;
 import tools.jackson.databind.json.JsonMapper;
@@ -14,6 +13,7 @@ import tools.jackson.databind.json.JsonMapper;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.Clock;
+import java.time.Duration;
 import java.time.LocalDate;
 import java.time.ZoneId;
 import java.util.List;
@@ -35,9 +35,7 @@ class OcrArchiveTest {
     private static final Clock CLOCK = Clock.fixed(TODAY.atTime(7, 0, 5).atZone(KST).toInstant(), KST);
 
     private OcrArchive archiveAt(Path path) {
-        OcrArchive archive = new OcrArchive(CLOCK);
-        ReflectionTestUtils.setField(archive, "archivePath", path.toString());
-        return archive;
+        return new OcrArchive(CLOCK, new OcrArchiveProperties(path.toString()));
     }
 
     @Test
@@ -84,9 +82,9 @@ class OcrArchiveTest {
         var builder = RestClient.builder();
         MockRestServiceServer server = MockRestServiceServer.bindTo(builder).build();
         NotifyPort notifyPort = mock(NotifyPort.class);
-        GeminiClient client = new GeminiClient(builder.build());
-        ReflectionTestUtils.setField(client, "apiKey", "k");
-        var adapter = new GeminiVisionAdapter(client, notifyPort, archiveAt(blocker.resolve("sub")));
+        var properties = new GeminiProperties("k", Duration.ZERO);
+        GeminiClient client = new GeminiClient(builder.build(), properties);
+        var adapter = new GeminiVisionAdapter(client, notifyPort, archiveAt(blocker.resolve("sub")), properties);
         String body = new JsonMapper().writeValueAsString(Map.of("candidates", List.of(
                 Map.of("content", Map.of("parts", List.of(Map.of("text", OcrFixtures.load("fenced-empty"))))))));
         server.expect(org.springframework.test.web.client.match.MockRestRequestMatchers.anything())

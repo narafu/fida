@@ -6,20 +6,27 @@ import com.fida.domain.model.ParsedOrder;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.Timeout;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
 import org.springframework.test.json.JsonCompareMode;
-import org.springframework.test.util.ReflectionTestUtils;
 import org.springframework.test.web.client.MockRestServiceServer;
+import org.springframework.test.web.client.ResponseCreator;
+import org.springframework.web.client.HttpServerErrorException;
 import org.springframework.web.client.RestClient;
 import tools.jackson.databind.json.JsonMapper;
 
 import java.math.BigDecimal;
+import java.nio.charset.StandardCharsets;
+import java.security.MessageDigest;
+import java.time.Duration;
+import java.util.HexFormat;
 import java.util.List;
 import java.util.Map;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.assertj.core.api.Assertions.catchThrowable;
 import static org.hamcrest.Matchers.containsString;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.Mockito.mock;
@@ -42,6 +49,7 @@ class GeminiVisionAdapterTest {
     private static final JsonMapper OBJECT_MAPPER = new JsonMapper(); // 픽스처 → 응답 봉투 직렬화
 
     private MockRestServiceServer mockServer;
+    private RestClient restClient;
     private NotifyPort notifyPort;
     private GeminiVisionAdapter adapter;
 
@@ -50,10 +58,13 @@ class GeminiVisionAdapterTest {
         var builder = RestClient.builder();
         mockServer = MockRestServiceServer.bindTo(builder).build();
         notifyPort = mock(NotifyPort.class);
-        GeminiClient client = new GeminiClient(builder.build());
-        ReflectionTestUtils.setField(client, "apiKey", API_KEY);
-        adapter = new GeminiVisionAdapter(client, notifyPort, mock(OcrArchive.class));
-        ReflectionTestUtils.setField(adapter, "retryDelayMs", 0L); // 테스트에서 대기 시간 제거
+        restClient = builder.build();
+        adapter = adapterWith(Duration.ZERO); // 테스트에서 대기 시간 제거
+    }
+
+    private GeminiVisionAdapter adapterWith(Duration retryDelay) {
+        var properties = new GeminiProperties(API_KEY, retryDelay);
+        return new GeminiVisionAdapter(new GeminiClient(restClient, properties), notifyPort, mock(OcrArchive.class), properties);
     }
 
     @Test
@@ -84,6 +95,15 @@ class GeminiVisionAdapterTest {
         adapter.analyze(new byte[]{1, 2, 3});
 
         mockServer.verify();
+    }
+
+    @Test
+    @DisplayName("프롬프트가 의도치 않게 바뀌지 않는다 — 바꿀 때는 보관 이미지 재생 비교(OcrReplayRunner)를 거친 뒤 해시를 갱신한다")
+    void prompt_is_unchanged() throws Exception {
+        byte[] digest = MessageDigest.getInstance("SHA-256").digest(GeminiClient.PROMPT.getBytes(StandardCharsets.UTF_8));
+
+        assertThat(HexFormat.of().formatHex(digest))
+                .isEqualTo("83c6ddb0d73f94e5e557e2433ad0fee5e2aeb2bbf4e0a8c0346fc7d4e61a5dcb");
     }
 
     @Test
@@ -130,7 +150,7 @@ class GeminiVisionAdapterTest {
     }
 
     @Test
-    @DisplayName("Gemini 응답 텍스트가 없으면 OcrException을 던지고 텔레그램 알림을 보낸다")
+    @DisplayName("Gemini 응답 텍스트가 없으면 OcrException을 던진다")
     void analyze_throws_when_no_response_text() {
         String geminiJson = """
                 {"candidates":[{"content":{"parts":[{"text":""}]}}]}
@@ -147,8 +167,8 @@ class GeminiVisionAdapterTest {
     }
 
     @Test
-    @DisplayName("503 오류 시 3회 재시도 후 실패하면 텔레그램 알림을 보낸다")
-    void analyze_retries_three_times_on_503_then_notifies() {
+    @DisplayName("503 오류가 3회 이어지면 OcrException을 던진다")
+    void analyze_retries_three_times_on_503_then_fails() {
         for (int i = 0; i < 3; i++) {
             mockServer.expect(requestTo(GEMINI_ENDPOINT))
                     .andRespond(withStatus(HttpStatus.SERVICE_UNAVAILABLE));
@@ -293,8 +313,8 @@ class GeminiVisionAdapterTest {
     }
 
     @Test
-    @DisplayName("503 외 서버 오류는 재시도 없이 즉시 텔레그램 알림을 보낸다")
-    void analyze_notifies_immediately_on_non_503_error() {
+    @DisplayName("503 외 서버 오류는 재시도 없이 즉시 실패한다")
+    void analyze_fails_immediately_on_non_503_error() {
         mockServer.expect(requestTo(GEMINI_ENDPOINT))
                 .andRespond(withServerError()); // 500
 
@@ -436,5 +456,70 @@ class GeminiVisionAdapterTest {
         mockServer.verify();
         // 실패 알림은 TradingRunService 한 곳에서만 — OCR 어댑터는 보내지 않는다
         verifyNoInteractions(notifyPort);
+    }
+
+    @Test
+    @DisplayName("503 대기 중 중단되면 다시 요청하지 않고 중단 신호를 보존한 채 실패한다")
+    void analyze_stops_without_retry_when_interrupted() {
+        adapter = adapterWith(Duration.ofMinutes(1));
+        mockServer.expect(requestTo(GEMINI_ENDPOINT))
+                .andRespond(withStatus(HttpStatus.SERVICE_UNAVAILABLE));
+
+        Thread.currentThread().interrupt();
+        Throwable failure = catchThrowable(() -> adapter.analyze(new byte[]{1}));
+        boolean interrupted = Thread.interrupted(); // 단언 전에 해제해 다른 테스트에 번지지 않게 한다
+
+        assertThat(failure).isInstanceOf(OcrException.class).hasMessageContaining("중단");
+        assertThat(interrupted).isTrue();
+        mockServer.verify(); // 1회만 호출
+    }
+
+    @Test
+    @DisplayName("실패 종류가 섞이면 마지막 실패의 사유로 알린다")
+    void analyze_reports_last_failure_reason() {
+        expectResponses(withStatus(HttpStatus.SERVICE_UNAVAILABLE), withSuccess(envelope("order-tables-duplicate-buy"), MediaType.APPLICATION_JSON),
+                withSuccess(envelope("invalid-comma"), MediaType.APPLICATION_JSON));
+        assertThatThrownBy(() -> adapter.analyze(new byte[]{1}))
+                .hasMessageStartingWith("Gemini JSON 파싱 실패: ");
+
+        mockServer.reset();
+        expectResponses(withSuccess(envelope("invalid-comma"), MediaType.APPLICATION_JSON),
+                withSuccess(envelope("order-tables-duplicate-buy"), MediaType.APPLICATION_JSON), withStatus(HttpStatus.SERVICE_UNAVAILABLE));
+        assertThatThrownBy(() -> adapter.analyze(new byte[]{1}))
+                .hasMessage("Gemini API 503 오류 3회 재시도 후 실패")
+                .hasCauseInstanceOf(HttpServerErrorException.ServiceUnavailable.class);
+    }
+
+    @Test
+    @DisplayName("보유 누락 의심 결과가 두 번 나온 뒤 마지막 시도가 실패하면 나중 의심 결과를 쓴다")
+    void analyze_uses_latest_suspicious_result_when_last_attempt_fails() {
+        expectResponses(withSuccess(envelope("sell-holdings-missing"), MediaType.APPLICATION_JSON),
+                withSuccess(envelope("sell-holdings-missing-second"), MediaType.APPLICATION_JSON),
+                withSuccess(envelope("invalid-comma"), MediaType.APPLICATION_JSON));
+
+        var result = adapter.analyze(new byte[]{1});
+
+        assertThat(result.sellOrders()).singleElement()
+                .satisfies(order -> assertThat(order.price()).isEqualByComparingTo("153.10"));
+        mockServer.verify();
+    }
+
+    @Test
+    @Timeout(10)
+    @DisplayName("파싱·표 구조 오류는 기다리지 않고 바로 다시 요청한다")
+    void analyze_retries_format_errors_without_delay() {
+        adapter = adapterWith(Duration.ofMinutes(1));
+        expectResponses(withSuccess(envelope("invalid-comma"), MediaType.APPLICATION_JSON),
+                withSuccess(envelope("order-tables-duplicate-buy"), MediaType.APPLICATION_JSON),
+                withSuccess(envelope("sell-holdings-present"), MediaType.APPLICATION_JSON));
+
+        assertThat(adapter.analyze(new byte[]{1}).holdings()).isEqualTo(35);
+        mockServer.verify();
+    }
+
+    private void expectResponses(ResponseCreator... responses) {
+        for (var response : responses) {
+            mockServer.expect(requestTo(GEMINI_ENDPOINT)).andRespond(response);
+        }
     }
 }

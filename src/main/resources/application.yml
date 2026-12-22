@@ -38,7 +38,9 @@ fida:
     enabled: ${FIDA_SCHEDULER_ENABLED:true}
 
 gemini:
-  api-key: ${GEMINI_API_KEY}
+  # 끝의 콜론(빈 기본값)이 있어야 변수가 없을 때도 빈 값이 되어 GeminiProperties 검증(@NotBlank)에 걸린다.
+  # 없으면 "${GEMINI_API_KEY}" 글자가 그대로 키가 되어 기동에 성공한다
+  api-key: ${GEMINI_API_KEY:}
 
 ocr:
   archive-path: ${OCR_ARCHIVE_PATH:/state/ocr-archive}

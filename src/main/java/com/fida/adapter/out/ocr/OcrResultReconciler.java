@@ -60,7 +60,7 @@ final class OcrResultReconciler {
     }
 
     private static void warn(List<String> warnings, String warning) {
-        log.warn(warning);
+        log.warn("{}", warning);
         warnings.add(warning);
     }
 
@@ -102,8 +102,9 @@ final class OcrResultReconciler {
         return normalize(header).contains(SELL_LABEL);
     }
 
-    private static String normalize(String header) {
-        return header.replaceAll("\\s+", "");
+    // 라벨·헤더 비교용 — 이미지마다 다른 띄어쓰기를 무시한다
+    private static String normalize(String text) {
+        return text.replaceAll("\\s+", "");
     }
 
     private static int resolveHoldings(GeminiOrderResult raw, List<String> warnings) {
@@ -217,7 +218,7 @@ final class OcrResultReconciler {
     }
 
     private static boolean labelContains(LabeledValue row, String normalizedLabel) {
-        return row.label() != null && row.label().replaceAll("\\s+", "").contains(normalizedLabel);
+        return row.label() != null && normalize(row.label()).contains(normalizedLabel);
     }
 
     private static boolean isPositive(Integer value) {

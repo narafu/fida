@@ -72,12 +72,12 @@ class TradingPipeline {
     // 한 단계 실패가 다음 단계(특히 KISTA 주문 전송)를 막지 않도록 실패를 모았다가 마지막에 전파
     // 첫 실패를 대표로 던지고 나머지는 suppressed로 보존 — 실패 알림은 TradingRunService가 보낸다
     private void runSteps(TradingRecord record, Set<PipelineStep> steps) {
-        var failures = new EnumMap<PipelineStep, RuntimeException>(PipelineStep.class);
+        var failures = new EnumMap<PipelineStep, Throwable>(PipelineStep.class);
         for (var step : steps) {
             try {
                 run(step, record);
                 log.info("파이프라인 단계 완료: {} date={}", step.getLabel(), record.date());
-            } catch (RuntimeException e) {
+            } catch (RuntimeException | Error e) {
                 log.error("파이프라인 단계 실패: {} date={} (다음 단계는 계속 진행): {}",
                         step.getLabel(), record.date(), e.getMessage(), e);
                 failures.put(step, e);
@@ -93,7 +93,10 @@ class TradingPipeline {
         var errors = failures.values().iterator();
         var first = errors.next();
         errors.forEachRemaining(first::addSuppressed);
-        throw first;
+        switch (first) {
+            case Error error -> throw error;
+            default -> throw (RuntimeException) first; // 위 catch가 두 종류만 담는다
+        }
     }
 
     private void run(PipelineStep step, TradingRecord record) {

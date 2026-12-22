@@ -310,6 +310,25 @@ class TradingPipelineTest {
     }
 
     @Test
+    @DisplayName("KISTA 단계에서 시스템 오류(Error)가 나도 재시도는 매매 알림을 반복하지 않고 KISTA만 다시 보낸다")
+    void retry_resends_only_kista_after_error() {
+        when(scraperPort.scrape()).thenReturn(samplePost);
+        when(ocrPort.analyze(any())).thenReturn(sampleOrder);
+        var error = new NoClassDefFoundError("missing");
+        when(kistaPort.sendOrders(any()))
+                .thenThrow(error)
+                .thenReturn(new KistaSendResult.Saved(sampleKistaId));
+        var pipeline = pipeline(RUN_DAY);
+        assertThatThrownBy(pipeline::process).isSameAs(error);
+
+        pipeline.retryFailedSteps();
+
+        verify(ocrPort, times(1)).analyze(any());
+        verify(notifyPort, times(1)).notify(any());
+        verify(kistaPort, times(2)).sendOrders(any());
+    }
+
+    @Test
     @DisplayName("재시도에서도 실패하면 그 단계의 예외를 다시 던지고, 성공한 단계는 반복하지 않는다")
     void retry_rethrows_when_failed_step_fails_again() {
         when(scraperPort.scrape()).thenReturn(samplePost);
