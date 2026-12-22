@@ -14,8 +14,8 @@ public interface NotifyPort {
     // KISTA 409 경고 — 처음 보낸 값이 KISTA에 남아 있어 이번 매매 알림 값과 다를 수 있음을 알림 (실패 아님)
     void notifyKistaAlreadyStored(TradingRecord record);
 
-    // 실행 실패 알림 — 실패 알림의 단일 경로. 호출 최상위(스케줄러·HTTP 예외 핸들러)만 호출하고, suppressed 실패도 함께 알린다
-    void notifyApplicationFailure(String stage, Exception cause);
+    // 실행 실패 알림 — 실패 알림의 단일 경로. TradingRunService만 호출하고, suppressed 실패도 함께 알린다
+    void notifyApplicationFailure(String stage, Throwable cause);
 
     // OCR 파싱 결과 의심 시 경고 알림 (전송은 차단하지 않음)
     void notifyOcrWarning(String warning);

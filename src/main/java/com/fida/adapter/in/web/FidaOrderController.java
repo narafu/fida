@@ -30,9 +30,10 @@ public class FidaOrderController {
                     playwright-server가 없는 환경에서 호출 시 503 오류가 발생합니다."""
     )
     @ApiResponse(responseCode = "204", description = "파이프라인 처리 완료 (응답 바디 없음)")
+    @ApiResponse(responseCode = "409", description = "다른 실행이 진행 중이라 거절")
     @PostMapping("/orders")
     @ResponseStatus(HttpStatus.NO_CONTENT)
     public void trigger() {
-        useCase.process();
+        useCase.runManually();
     }
 }

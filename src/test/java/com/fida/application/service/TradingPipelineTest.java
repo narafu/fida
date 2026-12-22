@@ -36,8 +36,8 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.Mockito.*;
 
 @ExtendWith(MockitoExtension.class)
-@DisplayName("TradingRecordService 테스트")
-class TradingRecordServiceTest {
+@DisplayName("TradingPipeline 테스트")
+class TradingPipelineTest {
 
     @Mock ScraperPort scraperPort;
     @Mock OcrPort ocrPort;
@@ -52,8 +52,8 @@ class TradingRecordServiceTest {
         return Clock.fixed(ZonedDateTime.of(year, month, day, 7, 0, 0, 0, zone).toInstant(), zone);
     }
 
-    private TradingRecordService service(Clock clock) {
-        return new TradingRecordService(scraperPort, ocrPort, notifyPort, kistaPort, clock);
+    private TradingPipeline pipeline(Clock clock) {
+        return new TradingPipeline(scraperPort, ocrPort, notifyPort, kistaPort, clock);
     }
 
     private final ScrapedPost samplePost = new ScrapedPost(
@@ -71,9 +71,9 @@ class TradingRecordServiceTest {
         when(scraperPort.scrape()).thenReturn(samplePost);
         when(ocrPort.analyze(samplePost.image())).thenReturn(sampleOrder);
         when(kistaPort.sendOrders(any())).thenReturn(new KistaSendResult.Saved(sampleKistaId));
-        var service = service(RUN_DAY);
+        var pipeline = pipeline(RUN_DAY);
 
-        service.process();
+        pipeline.process();
 
         var inOrder = inOrder(scraperPort, ocrPort, notifyPort, kistaPort);
         inOrder.verify(scraperPort).scrape();
@@ -88,9 +88,9 @@ class TradingRecordServiceTest {
         when(scraperPort.scrape()).thenReturn(samplePost);
         when(ocrPort.analyze(any())).thenReturn(sampleOrder);
         when(kistaPort.sendOrders(any())).thenReturn(new KistaSendResult.Saved(sampleKistaId));
-        var service = service(RUN_DAY);
+        var pipeline = pipeline(RUN_DAY);
 
-        service.process();
+        pipeline.process();
 
         var captor = ArgumentCaptor.forClass(TradingRecord.class);
         verify(notifyPort).notify(captor.capture());
@@ -103,27 +103,23 @@ class TradingRecordServiceTest {
         when(scraperPort.scrape()).thenReturn(samplePost);
         when(ocrPort.analyze(any())).thenReturn(sampleOrder);
         when(kistaPort.sendOrders(any())).thenReturn(new KistaSendResult.Saved(sampleKistaId));
-        var service = service(RUN_DAY);
+        var pipeline = pipeline(RUN_DAY);
 
-        service.process();
+        pipeline.process();
 
         verify(kistaPort).sendOrders(any(TradingRecord.class));
     }
 
     @Test
-    @DisplayName("KISTA 전송 실패는 KistaException(원인 보존)으로 전파해 스케줄러 재시도 대상이 된다")
-    void process_propagates_kista_failure_as_kistaException() {
+    @DisplayName("KISTA 전송 실패는 그대로 전파해 스케줄러 재시도 대상이 된다")
+    void process_propagates_kista_failure() {
         when(scraperPort.scrape()).thenReturn(samplePost);
         when(ocrPort.analyze(any())).thenReturn(sampleOrder);
-        var cause = new RuntimeException("KISTA 연결 오류");
+        var cause = new KistaException("KISTA 연결 오류", null);
         doThrow(cause).when(kistaPort).sendOrders(any());
-        var service = service(RUN_DAY);
+        var pipeline = pipeline(RUN_DAY);
 
-        assertThatThrownBy(service::process)
-                .isInstanceOf(KistaException.class)
-                .hasCause(cause)
-                .hasMessageContaining("2024-01-15")
-                .hasMessageContaining("KISTA 연결 오류");
+        assertThatThrownBy(pipeline::process).isSameAs(cause);
 
         // 앞 단계(매매 알림)는 KISTA 실패와 무관하게 수행된다
         verify(notifyPort).notify(any());
@@ -135,9 +131,9 @@ class TradingRecordServiceTest {
         when(scraperPort.scrape()).thenReturn(samplePost);
         when(ocrPort.analyze(any())).thenReturn(sampleOrder);
         when(kistaPort.sendOrders(any())).thenReturn(new KistaSendResult.Saved(sampleKistaId));
-        var service = service(RUN_DAY);
+        var pipeline = pipeline(RUN_DAY);
 
-        service.process();
+        pipeline.process();
 
         verify(notifyPort).notifyKistaSuccess(any(TradingRecord.class), any());
     }
@@ -148,24 +144,24 @@ class TradingRecordServiceTest {
         when(scraperPort.scrape()).thenReturn(samplePost);
         when(ocrPort.analyze(any())).thenReturn(sampleOrder);
         when(kistaPort.sendOrders(any())).thenReturn(new KistaSendResult.AlreadyStored());
-        var service = service(RUN_DAY);
+        var pipeline = pipeline(RUN_DAY);
 
-        service.process();
+        pipeline.process();
 
         verify(notifyPort).notifyKistaAlreadyStored(any(TradingRecord.class));
         verify(notifyPort, never()).notifyKistaSuccess(any(), any());
     }
 
     @Test
-    @DisplayName("KISTA 전송 실패 시 서비스는 알림을 보내지 않는다 — 실패 알림은 호출 최상위에서 한 번만")
+    @DisplayName("KISTA 전송 실패 시 서비스는 알림을 보내지 않는다 — 실패 알림은 TradingRunService에서 한 번만")
     void process_does_not_notify_when_sendOrders_throws() {
         when(scraperPort.scrape()).thenReturn(samplePost);
         when(ocrPort.analyze(any())).thenReturn(sampleOrder);
-        var cause = new RuntimeException("KISTA 연결 오류");
+        var cause = new KistaException("KISTA 연결 오류", null);
         doThrow(cause).when(kistaPort).sendOrders(any());
-        var service = service(RUN_DAY);
+        var pipeline = pipeline(RUN_DAY);
 
-        assertThatThrownBy(service::process).isInstanceOf(KistaException.class);
+        assertThatThrownBy(pipeline::process).isInstanceOf(KistaException.class);
 
         verify(notifyPort, never()).notifyKistaSuccess(any(), any());
         verify(notifyPort, never()).notifyKistaAlreadyStored(any());
@@ -180,9 +176,9 @@ class TradingRecordServiceTest {
         when(kistaPort.sendOrders(any())).thenReturn(new KistaSendResult.Saved(sampleKistaId));
         var notifyError = new RuntimeException("알림 실패");
         doThrow(notifyError).when(notifyPort).notify(any());
-        var service = service(RUN_DAY);
+        var pipeline = pipeline(RUN_DAY);
 
-        assertThatThrownBy(service::process).isSameAs(notifyError);
+        assertThatThrownBy(pipeline::process).isSameAs(notifyError);
 
         verify(kistaPort).sendOrders(any(TradingRecord.class));
     }
@@ -194,10 +190,10 @@ class TradingRecordServiceTest {
         when(ocrPort.analyze(any())).thenReturn(sampleOrder);
         var notifyError = new RuntimeException("알림 실패");
         doThrow(notifyError).when(notifyPort).notify(any());
-        doThrow(new RuntimeException("KISTA 연결 오류")).when(kistaPort).sendOrders(any());
-        var service = service(RUN_DAY);
+        doThrow(new KistaException("KISTA 연결 오류", null)).when(kistaPort).sendOrders(any());
+        var pipeline = pipeline(RUN_DAY);
 
-        assertThatThrownBy(service::process).isSameAs(notifyError);
+        assertThatThrownBy(pipeline::process).isSameAs(notifyError);
 
         assertThat(notifyError.getSuppressed()).singleElement().isInstanceOf(KistaException.class);
     }
@@ -207,13 +203,13 @@ class TradingRecordServiceTest {
     void process_blocks_every_step_when_validation_fails() {
         when(scraperPort.scrape()).thenReturn(samplePost);
         when(ocrPort.analyze(any())).thenReturn(incompleteOrder);
-        var service = service(RUN_DAY);
+        var pipeline = pipeline(RUN_DAY);
 
-        assertThatThrownBy(service::process)
+        assertThatThrownBy(pipeline::process)
                 .isInstanceOf(OcrValidationException.class)
                 .hasMessageContaining("가격·수량");
 
-        // 일부만 반영된 상태를 남기지 않는다 — 실패 알림은 호출 최상위가 보낸다
+        // 일부만 반영된 상태를 남기지 않는다 — 실패 알림은 TradingRunService가 보낸다
         verifyNoInteractions(notifyPort, kistaPort);
     }
 
@@ -222,9 +218,9 @@ class TradingRecordServiceTest {
     void process_blocks_steps_when_cycle_start_missing() {
         when(scraperPort.scrape()).thenReturn(samplePost);
         when(ocrPort.analyze(any())).thenReturn(new ParsedOrder(List.of(), List.of(), null, null, null, 0));
-        var service = service(RUN_DAY);
+        var pipeline = pipeline(RUN_DAY);
 
-        assertThatThrownBy(service::process)
+        assertThatThrownBy(pipeline::process)
                 .isInstanceOf(OcrValidationException.class)
                 .hasMessageContaining("currentCycleStart");
 
@@ -235,9 +231,9 @@ class TradingRecordServiceTest {
     @DisplayName("최신 글 날짜가 실행일보다 이르면 OCR 전에 StalePostException으로 실패한다")
     void process_rejects_post_older_than_run_date() {
         when(scraperPort.scrape()).thenReturn(samplePost);
-        var service = service(clockAt(2024, 1, 16));
+        var pipeline = pipeline(clockAt(2024, 1, 16));
 
-        assertThatThrownBy(service::process)
+        assertThatThrownBy(pipeline::process)
                 .isInstanceOf(StalePostException.class)
                 .hasMessageContaining("2024-01-15")
                 .hasMessageContaining("2024-01-16");
@@ -253,9 +249,9 @@ class TradingRecordServiceTest {
         when(scraperPort.scrape()).thenReturn(mondayPost);
         when(ocrPort.analyze(any())).thenReturn(sampleOrder);
         when(kistaPort.sendOrders(any())).thenReturn(new KistaSendResult.Saved(sampleKistaId));
-        var service = service(clockAt(2024, 1, 20));
+        var pipeline = pipeline(clockAt(2024, 1, 20));
 
-        service.process();
+        pipeline.process();
 
         verify(kistaPort).sendOrders(any(TradingRecord.class));
     }
@@ -267,7 +263,7 @@ class TradingRecordServiceTest {
         when(ocrPort.analyze(any())).thenReturn(sampleOrder);
         when(kistaPort.sendOrders(any())).thenReturn(new KistaSendResult.Saved(sampleKistaId));
 
-        service(RUN_DAY).process();
+        pipeline(RUN_DAY).process();
 
         verify(ocrPort).analyze(samplePost.image());
     }
@@ -280,12 +276,12 @@ class TradingRecordServiceTest {
         when(scraperPort.scrape()).thenReturn(samplePost);
         when(ocrPort.analyze(any())).thenReturn(sampleOrder);
         when(kistaPort.sendOrders(any()))
-                .thenThrow(new RuntimeException("Read timed out"))
+                .thenThrow(new KistaException("Read timed out", null))
                 .thenReturn(new KistaSendResult.Saved(sampleKistaId));
-        var service = service(RUN_DAY);
-        assertThatThrownBy(service::process).isInstanceOf(KistaException.class);
+        var pipeline = pipeline(RUN_DAY);
+        assertThatThrownBy(pipeline::process).isInstanceOf(KistaException.class);
 
-        service.retryFailedSteps();
+        pipeline.retryFailedSteps();
 
         verify(scraperPort, times(1)).scrape();
         verify(ocrPort, times(1)).analyze(any());
@@ -301,10 +297,10 @@ class TradingRecordServiceTest {
         when(ocrPort.analyze(any())).thenReturn(sampleOrder);
         when(kistaPort.sendOrders(any())).thenReturn(new KistaSendResult.Saved(sampleKistaId));
         doThrow(new RuntimeException("알림 실패")).doNothing().when(notifyPort).notify(any());
-        var service = service(RUN_DAY);
-        assertThatThrownBy(service::process).hasMessage("알림 실패");
+        var pipeline = pipeline(RUN_DAY);
+        assertThatThrownBy(pipeline::process).hasMessage("알림 실패");
 
-        service.retryFailedSteps();
+        pipeline.retryFailedSteps();
 
         var records = ArgumentCaptor.forClass(TradingRecord.class);
         verify(notifyPort, times(2)).notify(records.capture());
@@ -320,18 +316,18 @@ class TradingRecordServiceTest {
         when(ocrPort.analyze(any())).thenReturn(sampleOrder);
         doThrow(new RuntimeException("텔레그램 실패")).when(notifyPort).notify(any());
         when(kistaPort.sendOrders(any()))
-                .thenThrow(new RuntimeException("Read timed out"))
+                .thenThrow(new KistaException("Read timed out", null))
                 .thenReturn(new KistaSendResult.Saved(sampleKistaId));
-        var service = service(RUN_DAY);
-        assertThatThrownBy(service::process).hasMessage("텔레그램 실패");
+        var pipeline = pipeline(RUN_DAY);
+        assertThatThrownBy(pipeline::process).hasMessage("텔레그램 실패");
 
-        assertThatThrownBy(service::retryFailedSteps).hasMessage("텔레그램 실패");
+        assertThatThrownBy(pipeline::retryFailedSteps).hasMessage("텔레그램 실패");
 
         verify(notifyPort, times(2)).notify(any());
         verify(kistaPort, times(2)).sendOrders(any());
 
         // 다음 재시도는 여전히 실패한 매매 알림만 다시 보낸다 — 성공한 KISTA는 반복하지 않는다
-        assertThatThrownBy(service::retryFailedSteps).hasMessage("텔레그램 실패");
+        assertThatThrownBy(pipeline::retryFailedSteps).hasMessage("텔레그램 실패");
         verify(kistaPort, times(2)).sendOrders(any());
     }
 
@@ -343,10 +339,10 @@ class TradingRecordServiceTest {
                 .thenThrow(new OcrException("Gemini 응답 없음"))
                 .thenReturn(sampleOrder);
         when(kistaPort.sendOrders(any())).thenReturn(new KistaSendResult.Saved(sampleKistaId));
-        var service = service(RUN_DAY);
-        assertThatThrownBy(service::process).isInstanceOf(OcrException.class);
+        var pipeline = pipeline(RUN_DAY);
+        assertThatThrownBy(pipeline::process).isInstanceOf(OcrException.class);
 
-        service.retryFailedSteps();
+        pipeline.retryFailedSteps();
 
         verify(scraperPort, times(2)).scrape();
         verify(ocrPort, times(2)).analyze(any());
@@ -360,13 +356,13 @@ class TradingRecordServiceTest {
         var clock = new MovableClock(RUN_DAY.instant());
         when(scraperPort.scrape()).thenReturn(samplePost);
         when(ocrPort.analyze(any())).thenReturn(sampleOrder);
-        when(kistaPort.sendOrders(any())).thenThrow(new RuntimeException("Read timed out"));
-        var service = service(clock);
-        assertThatThrownBy(service::process).isInstanceOf(KistaException.class);
+        when(kistaPort.sendOrders(any())).thenThrow(new KistaException("Read timed out", null));
+        var pipeline = pipeline(clock);
+        assertThatThrownBy(pipeline::process).isInstanceOf(KistaException.class);
         clock.set(clockAt(2024, 1, 16).instant());
 
         // 다음 날 전체 실행 → 같은 글(1/15)은 지난 글이라 OCR 전에 실패
-        assertThatThrownBy(service::retryFailedSteps).isInstanceOf(StalePostException.class);
+        assertThatThrownBy(pipeline::retryFailedSteps).isInstanceOf(StalePostException.class);
 
         verify(scraperPort, times(2)).scrape();
         verify(kistaPort, times(1)).sendOrders(any());
@@ -380,12 +376,12 @@ class TradingRecordServiceTest {
                 .thenReturn(samplePost);
         when(ocrPort.analyze(any())).thenReturn(sampleOrder);
         when(kistaPort.sendOrders(any())).thenReturn(new KistaSendResult.Saved(sampleKistaId));
-        var service = service(RUN_DAY);
-        assertThatThrownBy(service::process).isInstanceOf(ScraperException.class);
-        service.process();
+        var pipeline = pipeline(RUN_DAY);
+        assertThatThrownBy(pipeline::process).isInstanceOf(ScraperException.class);
+        pipeline.process();
         clearInvocations(scraperPort, ocrPort, notifyPort, kistaPort);
 
-        service.retryFailedSteps();
+        pipeline.retryFailedSteps();
 
         verifyNoInteractions(scraperPort, ocrPort, notifyPort, kistaPort);
     }
@@ -399,11 +395,11 @@ class TradingRecordServiceTest {
                 .thenReturn(samplePost);
         when(ocrPort.analyze(any())).thenReturn(sampleOrder);
         when(kistaPort.sendOrders(any())).thenReturn(new KistaSendResult.Saved(sampleKistaId));
-        var service = service(RUN_DAY);
-        service.process();
-        assertThatThrownBy(service::process).isInstanceOf(ScraperException.class);
+        var pipeline = pipeline(RUN_DAY);
+        pipeline.process();
+        assertThatThrownBy(pipeline::process).isInstanceOf(ScraperException.class);
 
-        service.retryFailedSteps();
+        pipeline.retryFailedSteps();
 
         verify(scraperPort, times(3)).scrape();
         verify(ocrPort, times(2)).analyze(any());
@@ -417,14 +413,14 @@ class TradingRecordServiceTest {
         when(scraperPort.scrape()).thenReturn(samplePost);
         when(ocrPort.analyze(any())).thenReturn(sampleOrder);
         when(kistaPort.sendOrders(any()))
-                .thenThrow(new RuntimeException("Read timed out"))
+                .thenThrow(new KistaException("Read timed out", null))
                 .thenReturn(new KistaSendResult.Saved(sampleKistaId));
-        var service = service(RUN_DAY);
-        assertThatThrownBy(service::process).isInstanceOf(KistaException.class);
-        service.retryFailedSteps();
+        var pipeline = pipeline(RUN_DAY);
+        assertThatThrownBy(pipeline::process).isInstanceOf(KistaException.class);
+        pipeline.retryFailedSteps();
         clearInvocations(scraperPort, ocrPort, notifyPort, kistaPort);
 
-        service.retryFailedSteps();
+        pipeline.retryFailedSteps();
 
         verifyNoInteractions(scraperPort, ocrPort, notifyPort, kistaPort);
     }

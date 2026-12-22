@@ -77,7 +77,7 @@ class GeminiClient {
     @Value("${gemini.api-key}")
     private String apiKey; // Gemini API 키
 
-    // 응답 텍스트 반환. 503은 HttpServerErrorException 그대로 전파(재시도 대상), 그 외 오류는 OcrException — 실패 알림은 호출 최상위가 보낸다
+    // 응답 텍스트 반환. 503은 HttpServerErrorException 그대로 전파(재시도 대상), 그 외 오류는 OcrException — 실패 알림은 TradingRunService가 보낸다
     String generate(byte[] image) {
         // Gemini 400 "Unable to process input image" 진단용 — 실제 전송 바이트 크기·헤더 확인
         logImageDiagnostics(image);

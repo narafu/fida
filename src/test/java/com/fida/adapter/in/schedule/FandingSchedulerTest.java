@@ -1,8 +1,6 @@
 package com.fida.adapter.in.schedule;
 
 import com.fida.application.port.input.ProcessTradingRecordUseCase;
-import com.fida.application.port.output.HeartbeatPort;
-import com.fida.application.port.output.NotifyPort;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
@@ -14,121 +12,58 @@ import java.time.Instant;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
-import static org.mockito.ArgumentMatchers.eq;
-import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
+import static org.mockito.Mockito.when;
 
 @DisplayName("FandingScheduler 테스트")
 class FandingSchedulerTest {
 
+    private final ProcessTradingRecordUseCase useCase = mock(ProcessTradingRecordUseCase.class);
+    private final TaskScheduler taskScheduler = mock(TaskScheduler.class);
+    private final FandingScheduler scheduler = new FandingScheduler(useCase, taskScheduler);
+
     @Test
-    @DisplayName("run()은 ProcessTradingRecordUseCase.process()를 위임 호출한다")
-    void run_delegates_to_use_case() {
-        ProcessTradingRecordUseCase useCase = mock(ProcessTradingRecordUseCase.class);
-        FandingScheduler scheduler = new FandingScheduler(useCase, mock(NotifyPort.class), mock(HeartbeatPort.class), mock(TaskScheduler.class));
+    @DisplayName("정규 실행이 성공하면 재시도를 예약하지 않는다")
+    void run_does_not_schedule_retry_on_success() {
+        when(useCase.runScheduled()).thenReturn(true);
 
         scheduler.run();
 
-        verify(useCase).process();
+        verify(useCase).runScheduled();
+        verifyNoInteractions(taskScheduler);
     }
 
     @Test
-    @DisplayName("run() 성공 시 heartbeatPort.ping()을 호출한다")
-    void run_pings_heartbeat_on_success() {
-        ProcessTradingRecordUseCase useCase = mock(ProcessTradingRecordUseCase.class);
-        HeartbeatPort heartbeatPort = mock(HeartbeatPort.class);
-        FandingScheduler scheduler = new FandingScheduler(useCase, mock(NotifyPort.class), heartbeatPort, mock(TaskScheduler.class));
-
-        scheduler.run();
-
-        verify(heartbeatPort).ping();
-    }
-
-    @Test
-    @DisplayName("run() 실패 시 Telegram 알림을 전송하고 예외를 삼키며 heartbeatPort.ping()은 호출하지 않는다")
-    void run_notifies_and_swallows_when_process_fails() {
-        ProcessTradingRecordUseCase useCase = mock(ProcessTradingRecordUseCase.class);
-        NotifyPort notifyPort = mock(NotifyPort.class);
-        HeartbeatPort heartbeatPort = mock(HeartbeatPort.class);
-        RuntimeException cause = new RuntimeException("스크래핑 실패");
-        doThrow(cause).when(useCase).process();
-        FandingScheduler scheduler = new FandingScheduler(useCase, notifyPort, heartbeatPort, mock(TaskScheduler.class));
-
-        scheduler.run();
-
-        verify(notifyPort).notifyApplicationFailure(eq("FIDA scheduler"), eq(cause));
-        verify(heartbeatPort, never()).ping();
-    }
-
-    @Test
-    @DisplayName("run() 실패 시 약 20분 뒤로 재시도를 1회 예약한다")
+    @DisplayName("정규 실행이 실패하면 기동 시각에서 20분 뒤로 재시도를 1회 예약한다")
     void run_schedules_retry_after_20_minutes_on_failure() {
-        ProcessTradingRecordUseCase useCase = mock(ProcessTradingRecordUseCase.class);
-        TaskScheduler taskScheduler = mock(TaskScheduler.class);
-        doThrow(new RuntimeException("실패")).when(useCase).process();
-        FandingScheduler scheduler = new FandingScheduler(useCase, mock(NotifyPort.class), mock(HeartbeatPort.class), taskScheduler);
+        when(useCase.runScheduled()).thenReturn(false);
         Instant before = Instant.now();
 
         scheduler.run();
 
-        var instantCaptor = ArgumentCaptor.forClass(Instant.class);
-        verify(taskScheduler, times(1)).schedule(any(Runnable.class), instantCaptor.capture());
-        assertThat(instantCaptor.getValue()).isBetween(before.plusSeconds(19 * 60), Instant.now().plusSeconds(21 * 60));
+        var retryAt = ArgumentCaptor.forClass(Instant.class);
+        verify(taskScheduler, times(1)).schedule(any(Runnable.class), retryAt.capture());
+        assertThat(retryAt.getValue()).isBetween(before.plusSeconds(20 * 60), Instant.now().plusSeconds(20 * 60));
+        verify(useCase, never()).retryScheduled(); // 예약만 하고 바로 돌리지 않는다
     }
 
     @Test
-    @DisplayName("재시도는 retryFailedSteps()로 실패한 단계만 다시 실행하고, 성공하면 heartbeat를 1회 핑한다")
-    void retry_success_pings_heartbeat_once() {
-        ProcessTradingRecordUseCase useCase = mock(ProcessTradingRecordUseCase.class);
-        HeartbeatPort heartbeatPort = mock(HeartbeatPort.class);
-        TaskScheduler taskScheduler = mock(TaskScheduler.class);
-        doThrow(new RuntimeException("실패")).when(useCase).process();
-        FandingScheduler scheduler = new FandingScheduler(useCase, mock(NotifyPort.class), heartbeatPort, taskScheduler);
+    @DisplayName("예약된 재시도는 retryScheduled()를 부르고 다시 예약하지 않는다")
+    void retry_runs_once_without_rescheduling() {
+        when(useCase.runScheduled()).thenReturn(false);
         scheduler.run();
-        var runnableCaptor = ArgumentCaptor.forClass(Runnable.class);
-        verify(taskScheduler).schedule(runnableCaptor.capture(), any(Instant.class));
+        var retry = ArgumentCaptor.forClass(Runnable.class);
+        verify(taskScheduler).schedule(retry.capture(), any(Instant.class));
 
-        runnableCaptor.getValue().run();
+        retry.getValue().run();
 
-        verify(useCase, times(1)).process();
-        verify(useCase, times(1)).retryFailedSteps();
-        verify(heartbeatPort, times(1)).ping();
-    }
-
-    @Test
-    @DisplayName("재시도도 실패하면 재시도 출처로 알림하고 추가 예약은 하지 않는다")
-    void retry_failure_notifies_without_rescheduling() {
-        ProcessTradingRecordUseCase useCase = mock(ProcessTradingRecordUseCase.class);
-        NotifyPort notifyPort = mock(NotifyPort.class);
-        TaskScheduler taskScheduler = mock(TaskScheduler.class);
-        RuntimeException cause = new RuntimeException("계속 실패");
-        doThrow(cause).when(useCase).process();
-        doThrow(cause).when(useCase).retryFailedSteps();
-        FandingScheduler scheduler = new FandingScheduler(useCase, notifyPort, mock(HeartbeatPort.class), taskScheduler);
-        scheduler.run();
-        var runnableCaptor = ArgumentCaptor.forClass(Runnable.class);
-        verify(taskScheduler).schedule(runnableCaptor.capture(), any(Instant.class));
-
-        runnableCaptor.getValue().run();
-
-        verify(notifyPort).notifyApplicationFailure(eq("FIDA scheduler 재시도"), eq(cause));
+        verify(useCase, times(1)).runScheduled();
+        verify(useCase, times(1)).retryScheduled();
         verify(taskScheduler, times(1)).schedule(any(Runnable.class), any(Instant.class));
-    }
-
-    @Test
-    @DisplayName("run() 성공 시 재시도를 예약하지 않는다")
-    void run_does_not_schedule_retry_on_success() {
-        TaskScheduler taskScheduler = mock(TaskScheduler.class);
-        FandingScheduler scheduler = new FandingScheduler(mock(ProcessTradingRecordUseCase.class),
-                mock(NotifyPort.class), mock(HeartbeatPort.class), taskScheduler);
-
-        scheduler.run();
-
-        verifyNoInteractions(taskScheduler);
     }
 
     @Test

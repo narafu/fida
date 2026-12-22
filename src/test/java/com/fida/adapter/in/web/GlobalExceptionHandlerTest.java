@@ -1,130 +1,77 @@
 package com.fida.adapter.in.web;
 
-import com.fida.application.port.output.NotifyPort;
+import com.fida.application.port.input.ProcessTradingRecordUseCase;
 import com.fida.domain.exception.KistaException;
 import com.fida.domain.exception.NotifyException;
 import com.fida.domain.exception.OcrException;
 import com.fida.domain.exception.OcrValidationException;
+import com.fida.domain.exception.RunInProgressException;
+import com.fida.domain.exception.ScraperException;
 import com.fida.domain.exception.StalePostException;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
-import org.springframework.http.HttpMethod;
-import org.springframework.http.HttpStatus;
-import org.springframework.web.method.annotation.MethodArgumentTypeMismatchException;
-import org.springframework.web.servlet.resource.NoResourceFoundException;
+import org.junit.jupiter.api.parallel.Execution;
+import org.junit.jupiter.api.parallel.ExecutionMode;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.Arguments;
+import org.junit.jupiter.params.provider.MethodSource;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.webmvc.test.autoconfigure.WebMvcTest;
+import org.springframework.http.MediaType;
+import org.springframework.test.context.bean.override.mockito.MockitoBean;
+import org.springframework.test.web.servlet.MockMvc;
 
-import java.time.LocalDate;
+import java.util.stream.Stream;
 
-import static org.assertj.core.api.Assertions.assertThat;
-import static org.assertj.core.api.Assertions.assertThatThrownBy;
-import static org.mockito.ArgumentMatchers.any;
-import static org.mockito.ArgumentMatchers.eq;
-import static org.mockito.Mockito.mock;
-import static org.mockito.Mockito.times;
-import static org.mockito.Mockito.verify;
-import static org.mockito.Mockito.verifyNoInteractions;
+import static org.junit.jupiter.params.provider.Arguments.arguments;
+import static org.mockito.Mockito.doThrow;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.content;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
+// 핸들러 메서드를 직접 부르지 않고 실제 요청으로 검증한다 — 상속 관계인 예외가 어느 핸들러로 가는지까지 확인된다
+@Execution(ExecutionMode.SAME_THREAD)
+@WebMvcTest(FidaOrderController.class)
 @DisplayName("GlobalExceptionHandler 테스트")
 class GlobalExceptionHandlerTest {
 
-    private final NotifyPort notifyPort = mock(NotifyPort.class);
-    private final GlobalExceptionHandler handler = new GlobalExceptionHandler(notifyPort);
+    @Autowired MockMvc mvc;
+    @MockitoBean ProcessTradingRecordUseCase useCase;
 
-    @Test
-    @DisplayName("IllegalStateException은 500으로 변환하고 텔레그램 알림을 전송한다")
-    void illegalState_returns_500_and_notifies() {
-        var detail = handler.handleIllegalState(new IllegalStateException("KISTA 응답이 null입니다"));
+    @ParameterizedTest(name = "{0} → {1} {2}")
+    @MethodSource("failures")
+    @DisplayName("실행 실패는 예외 종류에 맞는 ProblemDetail로 바뀐다")
+    void maps_failure_to_problem_detail(Throwable failure, int status, String title, String detail) throws Exception {
+        doThrow(failure).when(useCase).runManually();
 
-        assertThat(detail.getStatus()).isEqualTo(HttpStatus.INTERNAL_SERVER_ERROR.value());
-        assertThat(detail.getDetail()).contains("KISTA 응답이 null입니다");
-        verify(notifyPort).notifyApplicationFailure(eq("HTTP internal state"), any(IllegalStateException.class));
+        mvc.perform(post("/api/fida/orders"))
+                .andExpect(status().is(status))
+                .andExpect(content().contentType(MediaType.APPLICATION_PROBLEM_JSON))
+                .andExpect(jsonPath("$.title").value(title))
+                .andExpect(jsonPath("$.detail").value(detail));
+    }
+
+    static Stream<Arguments> failures() {
+        return Stream.of(
+                arguments(new RunInProgressException(), 409, "Run In Progress", "다른 실행이 진행 중이라 이번 실행을 거절했습니다"),
+                arguments(new ScraperException("Fanding 로그인 실패"), 503, "Scraper Unavailable", "Fanding 로그인 실패"),
+                arguments(new StalePostException("새 게시글 없음"), 503, "No New Post", "새 게시글 없음"),
+                arguments(new OcrValidationException("OCR 결과 검증 실패"), 422, "OCR Result Invalid", "OCR 결과 검증 실패"),
+                arguments(new OcrException("Gemini JSON 파싱 실패"), 503, "OCR Failed", "Gemini JSON 파싱 실패"),
+                arguments(new KistaException("KISTA 전송 실패", null), 503, "KISTA Send Failed", "KISTA 전송 실패"),
+                arguments(new NotifyException("텔레그램 원문 사유", null), 503, "Notify Unavailable", "텔레그램 알림 실패"),
+                // 내부 오류는 원인 메시지를 응답에 노출하지 않는다
+                arguments(new IllegalStateException("내부 상태 비밀"), 500, "Internal Server Error", "Internal server error"),
+                arguments(new IllegalArgumentException("내부 인자 비밀"), 500, "Internal Server Error", "Internal server error"),
+                arguments(new NoClassDefFoundError("내부 클래스 비밀"), 500, "Internal Server Error", "Internal server error"));
     }
 
     @Test
-    @DisplayName("StalePostException은 503(No New Post)으로 변환하고 실패 알림을 1회 보낸다")
-    void stalePost_returns_503_and_notifies_once() {
-        var ex = new StalePostException("새 게시글 없음: 최신 글 날짜 2026-12-14가 실행일 2026-12-15보다 이릅니다");
-
-        var detail = handler.handleStalePost(ex);
-
-        assertThat(detail.getStatus()).isEqualTo(HttpStatus.SERVICE_UNAVAILABLE.value());
-        assertThat(detail.getTitle()).isEqualTo("No New Post");
-        verify(notifyPort, times(1)).notifyApplicationFailure("HTTP stale post", ex);
-    }
-
-    @Test
-    @DisplayName("OcrException은 503으로 변환하고 실패 알림을 1회 보낸다 — OCR 어댑터는 알리지 않는다")
-    void ocrException_returns_503_and_notifies_once() {
-        var ex = new OcrException("Gemini JSON 파싱 실패");
-        var detail = handler.handleOcr(ex);
-
-        assertThat(detail.getStatus()).isEqualTo(HttpStatus.SERVICE_UNAVAILABLE.value());
-        verify(notifyPort, times(1)).notifyApplicationFailure("HTTP OCR", ex);
-    }
-
-    @Test
-    @DisplayName("OcrValidationException은 KISTA·OCR 장애와 구분해 422로 변환하고 알림을 1회 보낸다")
-    void ocrValidationException_returns_422_and_notifies() {
-        var ex = new OcrValidationException("OCR 결과 검증 실패(알림·KISTA 전송 보류): currentCycleStart가 없거나 0 이하입니다");
-
-        var detail = handler.handleOcrValidation(ex);
-
-        assertThat(detail.getStatus()).isEqualTo(HttpStatus.UNPROCESSABLE_CONTENT.value());
-        assertThat(detail.getDetail()).contains("OCR 결과 검증 실패");
-        verify(notifyPort).notifyApplicationFailure("HTTP OCR validation", ex);
-    }
-
-    @Test
-    @DisplayName("KistaException은 503으로 변환하고 알림을 1회 보낸다 (서비스는 알리지 않는다)")
-    void kistaException_returns_503_and_notifies_once() {
-        var ex = new KistaException("KISTA 전송 실패 tradeDate=2026-12-15: Read timed out",
-                new RuntimeException("Read timed out"));
-
-        var detail = handler.handleKista(ex);
-
-        assertThat(detail.getStatus()).isEqualTo(HttpStatus.SERVICE_UNAVAILABLE.value());
-        assertThat(detail.getDetail()).contains("KISTA 전송 실패");
-        verify(notifyPort).notifyApplicationFailure("HTTP kista", ex);
-    }
-
-    @Test
-    @DisplayName("NotifyException은 503으로 변환하고 재알림하지 않는다")
-    void notifyException_returns_503_without_notify() {
-        var detail = handler.handleNotify(new NotifyException("텔레그램 알림 실패", new RuntimeException()));
-
-        assertThat(detail.getStatus()).isEqualTo(HttpStatus.SERVICE_UNAVAILABLE.value());
-        verifyNoInteractions(notifyPort);
-    }
-
-    @Test
-    @DisplayName("NotifyException에 KISTA 실패가 suppressed로 붙어 있으면 그 실패를 알린다")
-    void notifyException_with_suppressed_failure_notifies() {
-        var ex = new NotifyException("텔레그램 알림 실패", null);
-        ex.addSuppressed(new KistaException("KISTA 전송 실패 tradeDate=2026-12-15: Read timed out", new RuntimeException()));
-
-        var detail = handler.handleNotify(ex);
-
-        assertThat(detail.getStatus()).isEqualTo(HttpStatus.SERVICE_UNAVAILABLE.value());
-        verify(notifyPort).notifyApplicationFailure("HTTP notify", ex);
-    }
-
-    @Test
-    @DisplayName("Spring 표준 예외는 기본 리졸버로 다시 던지고 알림하지 않는다")
-    void springStandardException_rethrown_without_notify() {
-        var notFound = new NoResourceFoundException(HttpMethod.GET, "/missing", "missing");
-        var badParam = new MethodArgumentTypeMismatchException("bad", LocalDate.class, "date", null, null);
-
-        assertThatThrownBy(() -> handler.handleUnexpected(notFound)).isSameAs(notFound);
-        assertThatThrownBy(() -> handler.handleUnexpected(badParam)).isSameAs(badParam);
-        verifyNoInteractions(notifyPort);
-    }
-
-    @Test
-    @DisplayName("예상 못한 예외는 500으로 변환하고 텔레그램 알림을 전송한다")
-    void unexpected_returns_500_and_notifies() throws Exception {
-        var detail = handler.handleUnexpected(new RuntimeException("boom"));
-
-        assertThat(detail.getStatus()).isEqualTo(HttpStatus.INTERNAL_SERVER_ERROR.value());
-        verify(notifyPort).notifyApplicationFailure(eq("HTTP unexpected"), any(RuntimeException.class));
+    @DisplayName("없는 경로·잘못된 메서드는 Spring 기본 4xx로 응답한다")
+    void keeps_spring_standard_client_errors() throws Exception {
+        mvc.perform(get("/missing")).andExpect(status().isNotFound());
+        mvc.perform(get("/api/fida/orders")).andExpect(status().isMethodNotAllowed());
     }
 }

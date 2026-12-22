@@ -1,7 +1,6 @@
 package com.fida.adapter.in.web;
 
 import com.fida.application.port.input.ProcessTradingRecordUseCase;
-import com.fida.application.port.output.NotifyPort;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.parallel.Execution;
@@ -23,14 +22,12 @@ class FidaOrderControllerTest {
 
     @Autowired MockMvc mvc;
     @MockitoBean ProcessTradingRecordUseCase useCase;
-    // GlobalExceptionHandler 의존 빈
-    @MockitoBean NotifyPort notifyPort;
 
     @Test
     @DisplayName("POST /orders는 204를 반환하고 파이프라인을 1회 실행한다")
     void trigger_returns204() throws Exception {
         mvc.perform(post("/api/fida/orders")).andExpect(status().isNoContent());
 
-        verify(useCase).process();
+        verify(useCase).runManually();
     }
 }

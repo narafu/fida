@@ -23,7 +23,7 @@ public class GeminiVisionAdapter implements OcrPort {
     long retryDelayMs = 60_000L;
 
     private final GeminiClient client; // Gemini 1회 호출
-    private final NotifyPort notifyPort; // OCR 경고 알림 (실패 알림은 호출 최상위가 보낸다)
+    private final NotifyPort notifyPort; // OCR 경고 알림 (실패 알림은 TradingRunService가 보낸다)
     private final OcrArchive archive; // 회귀 자료 보관 (실패 무해)
 
     @Override
