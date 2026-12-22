@@ -24,8 +24,8 @@ public class TradingRunService implements ProcessTradingRecordUseCase {
     private static final String SCHEDULED_RETRY = "FIDA scheduler 재시도";
 
     private static final Duration NO_WAIT = Duration.ZERO;
-    // 재시도가 앞 실행을 기다리는 한도 — 가장 긴 실행(스크래핑·OCR 3회·KISTA 타임아웃 합, 약 15분)보다 넉넉히
-    private static final Duration RETRY_WAIT = Duration.ofMinutes(20);
+    // 재시도가 앞 실행을 기다리는 한도 — 07:20 + 5분 + 최악 소요 약 15분이 배포 금지 창(07:40, deploy/hooks/pre-apply.sh) 안에 들도록
+    private static final Duration RETRY_WAIT = Duration.ofMinutes(5);
 
     private final TradingPipeline pipeline;
     private final NotifyPort notify;
@@ -94,6 +94,11 @@ public class TradingRunService implements ProcessTradingRecordUseCase {
 
     private void reportFailure(String stage, Throwable cause) {
         log.error("{} 실행 실패", stage, cause);
-        notify.notifyApplicationFailure(stage, cause);
+        try {
+            notify.notifyApplicationFailure(stage, cause);
+        } catch (RuntimeException | Error e) {
+            // 알림이 실패해도 07:20 재시도 예약과 원래 예외 전파는 이어져야 한다
+            log.error("{} 실패 알림 전송 실패", stage, e);
+        }
     }
 }

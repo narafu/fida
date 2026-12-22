@@ -102,6 +102,16 @@ class TradingRunServiceTest {
     }
 
     @Test
+    @DisplayName("실패 알림을 보내다 오류가 나도 false를 돌려줘 재시도 예약을 막지 않는다")
+    void notification_error_does_not_prevent_retry() {
+        doThrow(failure).when(pipeline).process();
+        doThrow(new NoClassDefFoundError("missing")).when(notify).notifyApplicationFailure(any(), any());
+
+        assertThat(service.runScheduled()).isFalse();
+        assertThatThrownBy(service::runManually).isSameAs(failure); // 원래 실패 원인이 가려지지 않는다
+    }
+
+    @Test
     @DisplayName("재시도는 실패한 단계만 돌리고 성공하면 heartbeat를 보낸다")
     void retry_success_pings_heartbeat() {
         service.retryScheduled();

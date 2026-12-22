@@ -33,6 +33,8 @@ final class GeminiResponseParser {
         try {
             return objectMapper.readValue(jsonStr, GeminiOrderResult.class);
         } catch (JacksonException e) {
+            // 위 INFO 로그는 JSON 구간만 남긴다 — 잘린 응답 등을 추적하도록 실패했을 때만 원문 전체를 남긴다
+            log.warn("Gemini JSON 파싱 실패 — 원문 응답: {}", text);
             // 텔레그램 알림에서 실패 원인·위치를 바로 확인할 수 있도록 Jackson 원인을 응답 앞부분보다 먼저 노출
             throw new RetryableOcrException("Gemini JSON 파싱 실패: " + describe(e)
                     + " / 응답 앞부분: " + text.substring(0, Math.min(200, text.length())), e);
