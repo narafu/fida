@@ -66,7 +66,7 @@ class KistaFailureRetryTest {
     void setUp() {
         var post = new ScrapedPost("매매표", LocalDate.of(2026, 12, 15), "https://fanding.kr/1", new byte[]{1});
         when(scraper.scrape()).thenReturn(post);
-        when(ocr.analyze(any())).thenReturn(new ParsedOrder(List.of(), List.of(), new BigDecimal("1000"), null, null, 0));
+        when(ocr.analyze(any())).thenReturn(new ParsedOrder(List.of(), List.of(), new BigDecimal("1000"), BigDecimal.ZERO, null, 0));
     }
 
     @Test
@@ -104,7 +104,7 @@ class KistaFailureRetryTest {
     @DisplayName("OCR 결과가 불완전하면 매매 알림·KISTA를 건너뛰고 OCR 검증 실패로 알리며 07:20 재시도를 예약한다")
     void incomplete_ocr_result_schedules_retry_without_kista() {
         var incomplete = new ParsedOrder(List.of(OrderItem.of(new BigDecimal("26.10"), null)), List.of(),
-                new BigDecimal("1000"), null, null, 0);
+                new BigDecimal("1000"), BigDecimal.ZERO, null, 0);
         when(ocr.analyze(any())).thenReturn(incomplete);
 
         scheduler.run();
