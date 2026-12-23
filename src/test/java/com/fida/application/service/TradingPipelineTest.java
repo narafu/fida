@@ -59,10 +59,10 @@ class TradingPipelineTest {
     private final ScrapedPost samplePost = new ScrapedPost(
             "매매표", LocalDate.of(2024, 1, 15), "https://fanding.kr/1", new byte[]{1});
     private final ParsedOrder sampleOrder = new ParsedOrder(
-            List.of(), List.of(), new BigDecimal("1000"), null, null, 0);
+            List.of(), List.of(), new BigDecimal("1000"), BigDecimal.ZERO, null, 0);
     // 가격을 못 읽은 매도 행이 섞인 불완전한 OCR 결과
     private final ParsedOrder incompleteOrder = new ParsedOrder(
-            List.of(), List.of(OrderItem.of(null, "5")), new BigDecimal("1000"), null, null, 5);
+            List.of(), List.of(OrderItem.of(null, "5")), new BigDecimal("1000"), BigDecimal.ZERO, BigDecimal.TEN, 5);
     private final UUID sampleKistaId = UUID.fromString("550e8400-e29b-41d4-a716-446655440000");
 
     @Test

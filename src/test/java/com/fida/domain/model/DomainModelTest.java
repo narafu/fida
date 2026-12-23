@@ -7,6 +7,7 @@ import org.junit.jupiter.api.Test;
 
 import java.math.BigDecimal;
 import java.time.LocalDate;
+import java.util.Arrays;
 import java.util.List;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -133,11 +134,11 @@ class DomainModelTest {
         var ok = OrderItem.of(new BigDecimal("26.10"), "32");
         var noQty = OrderItem.of(new BigDecimal("26.30"), null);
         var noPrice = OrderItem.of(null, "ALL");
-        assertThatThrownBy(() -> new ParsedOrder(List.of(ok, noQty), List.of(), BigDecimal.TEN, null, null, 0).requireSubmittable())
+        assertThatThrownBy(() -> new ParsedOrder(List.of(ok, noQty), List.of(), BigDecimal.TEN, BigDecimal.ZERO, null, 0).requireSubmittable())
                 .isInstanceOf(OcrValidationException.class).hasMessageContaining("가격·수량");
-        assertThatThrownBy(() -> new ParsedOrder(List.of(ok), List.of(noPrice), BigDecimal.TEN, null, null, 5).requireSubmittable())
+        assertThatThrownBy(() -> new ParsedOrder(List.of(ok), List.of(noPrice), BigDecimal.TEN, BigDecimal.ZERO, BigDecimal.TEN, 5).requireSubmittable())
                 .isInstanceOf(OcrValidationException.class).hasMessageContaining("가격·수량");
-        new ParsedOrder(List.of(ok), List.of(OrderItem.of(new BigDecimal("26.64"), "ALL")), BigDecimal.TEN, null, null, 5).requireSubmittable();
+        new ParsedOrder(List.of(ok), List.of(OrderItem.of(new BigDecimal("26.64"), "ALL")), BigDecimal.TEN, BigDecimal.ZERO, BigDecimal.TEN, 5).requireSubmittable();
     }
 
     @Test
@@ -150,7 +151,28 @@ class DomainModelTest {
                 .isInstanceOf(OcrValidationException.class).hasMessageContaining("currentCycleStart");
         assertThatThrownBy(() -> new ParsedOrder(List.of(), sell, BigDecimal.TEN, null, null, 0).requireSubmittable())
                 .isInstanceOf(OcrValidationException.class).hasMessageContaining("holdings=0");
-        new ParsedOrder(List.of(), sell, BigDecimal.TEN, null, null, 1).requireSubmittable();
+        new ParsedOrder(List.of(), sell, BigDecimal.TEN, BigDecimal.ZERO, BigDecimal.TEN, 1).requireSubmittable();
+    }
+
+    @Test
+    @DisplayName("ParsedOrder.requireSubmittable은 보유가 있는데 평단이 없거나 0 이하면 차단")
+    void parsedOrder_requireSubmittable_blocks_holdings_without_avgPrice() {
+        for (var avgPrice : Arrays.asList(null, BigDecimal.ZERO, new BigDecimal("-1"))) {
+            assertThatThrownBy(() -> new ParsedOrder(List.of(), List.of(), BigDecimal.TEN, BigDecimal.ZERO, avgPrice, 1).requireSubmittable())
+                    .isInstanceOf(OcrValidationException.class).hasMessageContaining("평단");
+        }
+        // 보유가 0이면 평단이 없는 것이 정상
+        new ParsedOrder(List.of(), List.of(), BigDecimal.TEN, BigDecimal.ZERO, null, 0).requireSubmittable();
+    }
+
+    @Test
+    @DisplayName("ParsedOrder.requireSubmittable은 현사이클 실현손익이 없으면 차단하고 0·음수는 통과")
+    void parsedOrder_requireSubmittable_blocks_missing_realizedPnl() {
+        assertThatThrownBy(() -> new ParsedOrder(List.of(), List.of(), BigDecimal.TEN, null, null, 0).requireSubmittable())
+                .isInstanceOf(OcrValidationException.class).hasMessageContaining("실현손익");
+        for (var pnl : List.of(BigDecimal.ZERO, new BigDecimal("-4457.80"))) {
+            new ParsedOrder(List.of(), List.of(), BigDecimal.TEN, pnl, null, 0).requireSubmittable();
+        }
     }
 
     @Test
