@@ -37,5 +37,13 @@ public record ParsedOrder(
         if (!incomplete.isEmpty()) {
             throw new OcrValidationException(VALIDATION_FAILED + "가격·수량을 읽지 못한 주문 행 " + incomplete);
         }
+        // 보유가 있는데 평단이 없으면 KISTA가 그날 주문을 계산하지 못한다
+        if (holdings > 0 && (avgPrice == null || avgPrice.signum() <= 0)) {
+            throw new OcrValidationException(VALIDATION_FAILED + "보유 " + holdings + "주인데 평단이 없거나 0 이하입니다 (value=" + avgPrice + ")");
+        }
+        // null을 0으로 대신하면 KISTA 배수(주문 수량)가 틀어진다. 0·음수는 정상 값
+        if (currentCycleRealizedPnl == null) {
+            throw new OcrValidationException(VALIDATION_FAILED + "현사이클 실현손익을 읽지 못했습니다");
+        }
     }
 }
