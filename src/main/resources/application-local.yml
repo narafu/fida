@@ -1,4 +1,9 @@
 # bash gradlew bootRun의 기본 프로필 — 필수 값은 .env에서 읽는다(build.gradle.kts). KISTA_URL은 여기서도 기본값이 없다
+spring:
+  web:
+    resources:
+      add-mappings: true
+
 management:
   endpoints:
     web:

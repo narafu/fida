@@ -17,7 +17,7 @@ Fanding 게시글의 매매표 이미지를 읽어 텔레그램으로 알리고 
 
 JDK 25와 Node 26이 필요하다.
 
-1. `.env.example`을 `.env`로 복사하고 값을 채운다. **실행하면 `.env`에 적은 텔레그램과 KISTA로 실제 전송된다.** 값은 `KEY=값` 형식으로, 따옴표 없이 적는다.
+1. `.env.example`을 `.env`로 복사하고 값을 채운다. **실행하면 `.env`에 적은 텔레그램과 KISTA로 실제 전송된다.** 값은 `KEY=값` 형식으로, 따옴표 없이 적는다. `FANDING_PASSWORD`에 `#`이 있을 때만 큰따옴표로 감싼다.
 2. 사이드카를 띄운다.
    ```bash
    cd playwright-server

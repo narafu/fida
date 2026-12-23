@@ -54,7 +54,8 @@ class FidaApplicationContextTest {
     }
 
     @ParameterizedTest
-    @CsvSource({"/actuator/health, 200", "/actuator/metrics, 404", "/actuator/info, 404", "/api-docs, 404", "/swagger-ui.html, 404"})
+    @CsvSource({"/actuator/health, 200", "/actuator/metrics, 404", "/actuator/info, 404", "/api-docs, 404", "/swagger-ui.html, 404",
+            "/webjars/swagger-ui/index.html, 404"})
     @DisplayName("운영 기본 설정은 헬스체크만 연다")
     void exposesOnlyHealth(String path, int expectedStatus) throws Exception {
         mvc.perform(get(path)).andExpect(status().is(expectedStatus));

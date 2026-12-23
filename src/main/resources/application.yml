@@ -6,6 +6,10 @@ spring:
     virtual:
       enabled: true
 
+  web:
+    resources:
+      add-mappings: false   # 정적 파일(swagger 화면)도 local 프로필에서만 연다
+
 management:
   endpoints:
     web:

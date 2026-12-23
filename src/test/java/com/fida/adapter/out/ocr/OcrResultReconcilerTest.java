@@ -329,6 +329,17 @@ class OcrResultReconcilerTest {
         assertThat(reconciled.warnings()).noneMatch(w -> w.contains("이상치 의심"));
     }
 
+    @ParameterizedTest
+    @ValueSource(strings = {"cycle-start-basis-without-avg-price", "cycle-start-basis-without-holdings"})
+    @DisplayName("추정치가 불완전하고 시즌 시작원금도 없으면 정상으로 보여도 금액을 검증하지 못했다고 경고한다")
+    void reconcile_warns_when_plausible_only_by_incomplete_estimate(String fixture) {
+        var reconciled = reconcileText(OcrFixtures.load(fixture).replace("14533.60", "1453.36")
+                .replace("\"season_start_capital\":10000.00", "\"season_start_capital\":null"));
+
+        assertThat(reconciled.implausibleCycleStart()).isNull();
+        assertThat(reconciled.warnings()).filteredOn(w -> w.contains("금액을 검증하지 못함")).hasSize(1);
+    }
+
     @Test
     @DisplayName("보유 0과 누적개수가 모순이면 추정치를 믿지 않고 정상 금액을 막지 않는다")
     void reconcile_does_not_reject_when_quantities_conflict() {
