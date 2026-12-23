@@ -71,7 +71,7 @@ class KistaAdapterTest {
     private static final BigDecimal DEFAULT_CYCLE_START = new BigDecimal("1000");
 
     private TradingRecord recordWith(List<OrderItem> buy, List<OrderItem> sell) {
-        return recordWith(buy, sell, DEFAULT_CYCLE_START, null, null, 0);
+        return recordWith(buy, sell, DEFAULT_CYCLE_START, BigDecimal.ZERO, null, 0);
     }
 
     private TradingRecord recordWith(List<OrderItem> buy, List<OrderItem> sell,
@@ -120,7 +120,7 @@ class KistaAdapterTest {
         var sell = OrderItem.of(new BigDecimal("20.00"), "5");
 
         expectSuccess();
-        adapter.sendOrders(recordWith(List.of(buy), List.of(sell), DEFAULT_CYCLE_START, null, new BigDecimal("15.00"), 5));
+        adapter.sendOrders(recordWith(List.of(buy), List.of(sell), DEFAULT_CYCLE_START, BigDecimal.ZERO, new BigDecimal("15.00"), 5));
         var req = capturedRequest();
 
         assertThat(req.orders()).hasSize(2);
@@ -140,7 +140,7 @@ class KistaAdapterTest {
         var sell = OrderItem.of(new BigDecimal("12.00"), "3");
 
         expectSuccess();
-        adapter.sendOrders(recordWith(List.of(buy1, buy2), List.of(sell), DEFAULT_CYCLE_START, null, new BigDecimal("11.50"), 3));
+        adapter.sendOrders(recordWith(List.of(buy1, buy2), List.of(sell), DEFAULT_CYCLE_START, BigDecimal.ZERO, new BigDecimal("11.50"), 3));
         var req = capturedRequest();
 
         assertThat(req.orders()).hasSize(3);
@@ -159,15 +159,6 @@ class KistaAdapterTest {
         var req = capturedRequest();
 
         assertThat(req.orders().get(0).quantity()).isNull();
-    }
-
-    @Test
-    @DisplayName("currentCycleRealizedPnl이 null이면 ZERO로 fallback된다")
-    void sendOrders_null_realized_pnl_falls_back_to_zero() {
-        expectSuccess();
-        adapter.sendOrders(recordWith(List.of(), List.of(), DEFAULT_CYCLE_START, null, null, 0));
-        var req = capturedRequest();
-        assertThat(req.currentCycleRealizedPnl()).isEqualByComparingTo(BigDecimal.ZERO);
     }
 
     @Test
@@ -247,7 +238,7 @@ class KistaAdapterTest {
                 .andRespond(withSuccess("{\"id\":\"" + SAVED_ID + "\"}", MediaType.APPLICATION_JSON));
 
         adapter.sendOrders(recordWith(List.of(OrderItem.of(new BigDecimal("10.50"), "3")),
-                List.of(OrderItem.of(new BigDecimal("20.00"), "ALL")), DEFAULT_CYCLE_START, null, new BigDecimal("15.00"), 5));
+                List.of(OrderItem.of(new BigDecimal("20.00"), "ALL")), DEFAULT_CYCLE_START, BigDecimal.ZERO, new BigDecimal("15.00"), 5));
 
         mockServer.verify();
     }
