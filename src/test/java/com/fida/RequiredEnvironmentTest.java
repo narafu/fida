@@ -55,6 +55,22 @@ class RequiredEnvironmentTest {
     }
 
     @Test
+    @DisplayName("local 프로필도 KISTA 주소를 직접 지정해야 기동하고, 스케줄러는 꺼져 있다")
+    void local_profile_is_safe_by_default() {
+        var variables = new LinkedHashMap<>(REQUIRED);
+        variables.put("spring.profiles.active", "local");
+        variables.put("FIDA_SCHEDULER_ENABLED", "true"); // .env 예시를 그대로 복사한 경우
+
+        runnerWith(variables).run(context -> {
+            assertThat(context).hasNotFailed();
+            assertThat(context.getEnvironment().getProperty("fida.scheduler.enabled")).isEqualTo("false");
+            assertThat(context.getEnvironment().getProperty("fanding.scraper.url")).isEqualTo("http://localhost:3000/scrape");
+        });
+        variables.remove("KISTA_URL");
+        runnerWith(variables).run(context -> assertThat(context).hasFailed());
+    }
+
+    @Test
     @DisplayName("설정 객체의 toString()에 비밀값이 드러나지 않는다")
     void to_string_masks_secrets() {
         var variables = new LinkedHashMap<>(REQUIRED);

@@ -47,6 +47,14 @@ tasks.named<org.springframework.boot.gradle.tasks.bundling.BootJar>("bootJar") {
     archiveFileName.set("app.jar")
 }
 
+// 로컬 실행: local 프로필과 .env를 기본으로 쓴다 — 다른 프로필은 --args='--spring.profiles.active=...'
+tasks.named<org.springframework.boot.gradle.tasks.run.BootRun>("bootRun") {
+    systemProperty("spring.profiles.active", "local")
+    // 셸에 export된 FIDA_SCHEDULER_ENABLED가 yml보다 우선하므로 여기서도 끈다
+    systemProperty("fida.scheduler.enabled", "false")
+    systemProperty("spring.config.import", "optional:file:.env[.properties]")
+}
+
 tasks.named<Test>("test") {
     useJUnitPlatform()
     jvmArgs("-XX:+EnableDynamicAgentLoading")

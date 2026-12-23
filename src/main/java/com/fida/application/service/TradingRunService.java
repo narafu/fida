@@ -94,7 +94,7 @@ public class TradingRunService implements ProcessTradingRecordUseCase {
     }
 
     private void reportFailure(String stage, Throwable cause) {
-        log.error("{} 실행 실패", stage, cause);
+        log.error("{} 실패", stage, cause);
         try {
             notify.notifyApplicationFailure(stage, cause);
         } catch (RuntimeException | Error e) {

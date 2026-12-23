@@ -1,4 +1,5 @@
-FROM node:26-slim
+# digest 고정 — 갱신은 Dependabot PR로 한다
+FROM node:26-slim@sha256:a74d637856659a6f5bb7e8e815a0c9c0be1901711ae0d0279c1e8a53e8d0c27e
 
 # 브라우저는 puppeteer가 버전을 고정한 Chrome for Testing을 쓴다 — 이미지를 다시 빌드해도 브라우저 버전은 lock의 puppeteer 버전을 따른다
 # Chrome for Testing은 153부터 linux-arm64 빌드를 낸다(@puppeteer/browsers가 153 미만만 linux64로 받음). 운영은 read_only라

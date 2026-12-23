@@ -41,8 +41,9 @@ Java 25 툴체인·Gradle 9.9 래퍼. JDK 25로 실행한다(기본 JDK가 다�
 bash gradlew build                                                            # 컴파일 + 테스트 + Spotless 검사 + JAR
 bash gradlew test --tests "com.fida.architecture.HexagonalArchitectureTest"   # 아키텍처 규칙만
 bash gradlew spotlessApply                                                    # import 순서·공백 자동 정리
-bash gradlew bootRun --args='--spring.profiles.active=local'                  # 로컬 실행
-curl -X POST http://localhost:7070/api/fida/orders                            # 전체 파이프라인 수동 트리거
+bash gradlew bootRun                                                          # 로컬 실행 — local 프로필·.env·localhost:3000 사이드카, 스케줄러 꺼짐
+curl -X POST http://localhost:7070/api/fida/orders                            # 로컬 전체 실행 — .env의 텔레그램·KISTA로 실제 전송된다
+scripts/rerun.sh                                                              # 운영 수동 재실행(확인 후 실행)
 ```
 
 ## Architecture
@@ -59,11 +60,12 @@ config/              ← 인프라 빈 설정 (어댑터 전용 유틸은 그 �
 playwright-server/    ← Node.js 사이드카 (Java로 이식 금지)
 ```
 
-어댑터 규칙·OCR 보정 이유: `src/main/java/com/fida/adapter/CLAUDE.md`. 배포·서버 운영: `deploy/server/README.md`. 환경변수: `.env.example`.
+어댑터 규칙·OCR 보정 이유: `src/main/java/com/fida/adapter/CLAUDE.md`. 로컬 실행: `README.md`. 배포·서버 운영: `deploy/server/README.md`. 환경변수: `.env.example`.
 
 ## Key Constraints
 
 - 서버 포트 **7070** (KISTA가 8080 사용). Dockerfile `EXPOSE`, compose healthcheck도 7070
+- 주문 API(`/api/**`)는 loopback 요청만 받는다(`LoopbackOnlyConfig`). 운영에서 여는 엔드포인트는 `/actuator/health`뿐이고 swagger·metrics는 `local` 프로필 전용이다
 - DB 없음 (JPA/DataSource 추가 금지), HTTP는 RestClient 전용 (RestTemplate·WebClient 금지 — RestTemplate은 Spring Framework 7.1에서 제거 예정). 빈은 `RestClientConfig`의 `restClient`(공용, read 120s)·`scraperRestClient`(스크래핑, read 180s)이고 필드명으로 골라 주입
 - 스케줄 화~토 07:00 KST (`cron = "0 0 7 * * TUE-SAT"`, 변경 금지). 정식 실행 경로는 OCI 상시 서버의 `FandingScheduler`
 - KISTA 전송 실패도 실행 실패다 — `KistaException`으로 전파해 07:20 재시도를 탄다 (삼키면 재시도가 돌지 않아 그날 주문이 빠진다, 2026-12 수정). OCR 결과 검증 실패(`OcrValidationException`)는 OCR 직후 매매 알림·KISTA 전송을 모두 막고(일부만 반영된 상태를 남기지 않음), KISTA 실패와 구분하되 똑같이 재시도를 탄다

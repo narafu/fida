@@ -195,8 +195,7 @@ final class OcrResultReconciler {
         // 잔금을 못 읽은 경우(우측 자금 표 전체 누락 등) 시즌 시작원금을 대체 기준선으로 사용
         if (!isPositive(estimate)) {
             if (!isPositive(raw.seasonStartCapital())) {
-                warn(warnings, "current_cycle_start=" + currentCycleStart
-                        + " 금액을 검증하지 못함(비교할 잔금·시즌 시작원금을 얻지 못함) — KISTA 값 확인 필요");
+                warnUnverified(warnings, currentCycleStart);
             }
             return block(seasonMismatch);
         }
@@ -204,17 +203,30 @@ final class OcrResultReconciler {
         if (isHoldingsValueKnown(holdings, avgPrice)) {
             return block(mismatch);
         }
-        // 보유 수량이나 평단을 믿을 수 없으면 추정치가 실제보다 작을 수 있다 — 정상 금액은 커 보이고 너무 작은 금액은 정상으로 보인다
-        boolean tooSmall = currentCycleStart.compareTo(estimate) < 0;
-        if (mismatch != null && (tooSmall || seasonMismatch != null)) {
-            return block(tooSmall ? mismatch : seasonMismatch);
+        // 보유 수량이나 평단을 믿을 수 없으면 추정치도 틀릴 수 있다 — 보통 실제보다 작아져 정상 금액은 커 보이고 너무 작은 금액은 정상으로 보인다
+        // 이렇게 작아진 추정치보다도 훨씬 작은 금액은 막는다
+        if (mismatch != null && currentCycleStart.compareTo(estimate) < 0) {
+            return block(mismatch);
         }
-        // 두 기준 중 하나만 어긋나면 어느 쪽이 맞는지 알 수 없어 경고만 한다
+        // 시즌 시작원금보다 너무 작거나, 두 기준 모두에서 너무 크면 막는다
+        if (seasonMismatch != null
+                && (mismatch != null || currentCycleStart.compareTo(raw.seasonStartCapital()) < 0)) {
+            return block(seasonMismatch);
+        }
+        // 한쪽 기준에서만 너무 크면 어느 쪽이 맞는지 알 수 없어 경고만 한다
         String oneSided = mismatch != null ? mismatch : seasonMismatch;
         if (oneSided != null) {
             warn(warnings, oneSided + "KISTA 값 확인 필요");
+        } else if (!isPositive(raw.seasonStartCapital())) {
+            // 믿을 수 없는 추정치와만 맞는 것은 검증된 것이 아니다
+            warnUnverified(warnings, currentCycleStart);
         }
         return null;
+    }
+
+    private static void warnUnverified(List<String> warnings, BigDecimal currentCycleStart) {
+        warn(warnings, "current_cycle_start=" + currentCycleStart
+                + " 금액을 검증하지 못함(비교할 잔금·보유평가액·시즌 시작원금 부족) — KISTA 값 확인 필요");
     }
 
     // 잔금 + 보유평가액(평단 기준) — 잔금을 못 읽었으면 null

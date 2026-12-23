@@ -1,6 +1,32 @@
+# bash gradlew bootRun의 기본 프로필 — 필수 값은 .env에서 읽는다(build.gradle.kts). KISTA_URL은 여기서도 기본값이 없다
+spring:
+  web:
+    resources:
+      add-mappings: true
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health, info, metrics
+
+springdoc:
+  api-docs:
+    enabled: true
+  swagger-ui:
+    enabled: true
+
+fida:
+  scheduler:
+    enabled: false   # 켜 둔 채 07:00이 되어 운영과 함께 실행되지 않게 한다. .env의 FIDA_SCHEDULER_ENABLED는 쓰지 않는다
+
+fanding:
+  scraper:
+    url: ${SCRAPER_URL:http://localhost:3000/scrape}   # playwright-server에서 node scrape-server.js로 띄운 사이드카
+
+ocr:
+  archive-path: .fida-state/ocr-archive
+
 logging:
   level:
     com.fida: DEBUG
-
-kista:
-  url: ${KISTA_URL:https://api.kista-app.com}   # 로컬만 공개 주소 기본값

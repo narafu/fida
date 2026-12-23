@@ -1,5 +1,6 @@
+# 기본 이미지는 digest로 고정한다 — 태그만 쓰면 같은 커밋도 빌드마다 다른 이미지가 된다. 갱신은 Dependabot PR로 한다
 # ── Stage 1: Build ─────────────────────────────────────────────────────────────
-FROM --platform=$BUILDPLATFORM eclipse-temurin:25-jdk-alpine AS builder
+FROM --platform=$BUILDPLATFORM eclipse-temurin:25-jdk-alpine@sha256:22edbb1021420ae6e248519d1af07577742314d67d4c60fcbb2e285b7e47fa78 AS builder
 WORKDIR /workspace
 
 # Gradle Wrapper 및 의존성 레이어 캐싱 (소스 변경 없을 때 재사용)
@@ -12,7 +13,7 @@ COPY src/ src/
 RUN ./gradlew bootJar --no-daemon -x test
 
 # ── Stage 2: Runtime ────────────────────────────────────────────────────────────
-FROM eclipse-temurin:25-jre-alpine AS runtime
+FROM eclipse-temurin:25-jre-alpine@sha256:69c2a26e9894016e274c880fa542956d005b3755f84db765145185e87405bd89 AS runtime
 WORKDIR /app
 
 # 보안: non-root 사용자로 실행
