@@ -8,6 +8,9 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.Timeout;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
 import org.springframework.test.json.JsonCompareMode;
@@ -42,6 +45,9 @@ import static org.springframework.test.web.client.response.MockRestResponseCreat
 
 @DisplayName("GeminiVisionAdapter 테스트")
 class GeminiVisionAdapterTest {
+
+    // 잔금·평단은 읽었는데 보유 수량만 못 읽은 응답
+    private static final String LOST_HOLDINGS = withRealizedPnl(OcrFixtures.load("cycle-start-basis-without-holdings"));
 
     private static final String API_KEY = "test-key";
     private static final String GEMINI_ENDPOINT =
@@ -127,8 +133,12 @@ class GeminiVisionAdapterTest {
 
     // 픽스처 본문을 Gemini generateContent 응답 봉투로 감싼다
     private static String envelope(String fixture) {
+        return envelopeText(OcrFixtures.load(fixture));
+    }
+
+    private static String envelopeText(String responseText) {
         return OBJECT_MAPPER.writeValueAsString(Map.of("candidates", List.of(
-                Map.of("content", Map.of("parts", List.of(Map.of("text", OcrFixtures.load(fixture))))))));
+                Map.of("content", Map.of("parts", List.of(Map.of("text", responseText)))))));
     }
 
     @Test
@@ -541,6 +551,106 @@ class GeminiVisionAdapterTest {
         var order = adapter.analyze(new byte[]{1});
 
         assertThatThrownBy(order::requireSubmittable).hasMessageContaining("holdings=0인데 SELL");
+    }
+
+    @ParameterizedTest
+    @CsvSource({
+            "잔금 $, 현사이클 시작 14533.60 중 12598.68",
+            "기타, 평단 127.458" // 잔금을 못 읽어 금액으로 확인할 수 없는 표
+    })
+    @DisplayName("평단은 읽었는데 보유 수량을 못 읽었으면 매도 주문이 없어도 재요청한 뒤 막는다")
+    void analyze_rejects_lost_holdings_with_avg_price(String cashLabel, String evidence) {
+        for (int i = 0; i < 3; i++) {
+            expectResponses(withSuccess(envelopeText(LOST_HOLDINGS.replace("잔금 $", cashLabel)), MediaType.APPLICATION_JSON));
+        }
+
+        assertThatThrownBy(() -> adapter.analyze(new byte[]{1}))
+                .isInstanceOf(OcrValidationException.class)
+                .hasMessageContaining("보유 수량").hasMessageContaining(evidence);
+
+        mockServer.verify();
+        verifyNoInteractions(notifyPort);
+    }
+
+    @Test
+    @DisplayName("보유 수량을 0으로 잘못 읽었어도 평단이 있으면 재요청해 완전한 응답을 쓴다")
+    void analyze_retries_zero_holdings_with_avg_price() {
+        String zero = LOST_HOLDINGS.replace("\"holding_qty\":null", "\"holding_qty\":0");
+        String complete = LOST_HOLDINGS.replace("\"holding_qty\":null", "\"holding_qty\":91");
+        expectResponses(withSuccess(envelopeText(zero), MediaType.APPLICATION_JSON),
+                withSuccess(envelopeText(complete), MediaType.APPLICATION_JSON));
+
+        assertThat(adapter.analyze(new byte[]{1}).holdings()).isEqualTo(91);
+        mockServer.verify();
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"127.458", "null"})
+    @DisplayName("잔금이 현사이클 자금과 같으면 평단 칸이 남아 있어도 보유 0으로 받는다")
+    void analyze_accepts_zero_holdings_when_cash_explains_all_capital(String avgPrice) {
+        // 잔금 13533.60 = 현사이클 시작 14533.60 + 실현수익 -1000 — 주식으로 들고 있는 돈이 없다
+        expectResponses(withSuccess(envelopeText(zeroHoldings(avgPrice, "13533.60")), MediaType.APPLICATION_JSON));
+
+        var order = adapter.analyze(new byte[]{1});
+
+        assertThat(order.holdings()).isZero();
+        order.requireSubmittable();
+        mockServer.verify();
+        verifyNoInteractions(notifyPort);
+    }
+
+    @ParameterizedTest
+    @CsvSource({
+            "127.458, 13406.14", // 1주만 남은 표 — 잔금 차이가 자금의 1%도 안 된다
+            "null, 5000", // 보유를 0으로 읽으면 프롬프트 지시대로 평단도 null로 온다
+            "null, 13006.14"
+    })
+    @DisplayName("보유 0인데 잔금이 현사이클 자금보다 적으면 보유 수량을 놓친 것으로 보고 막는다")
+    void analyze_rejects_zero_holdings_when_cash_is_short(String avgPrice, String cash) {
+        for (int i = 0; i < 3; i++) {
+            expectResponses(withSuccess(envelopeText(zeroHoldings(avgPrice, cash)), MediaType.APPLICATION_JSON));
+        }
+
+        assertThatThrownBy(() -> adapter.analyze(new byte[]{1}))
+                .isInstanceOf(OcrValidationException.class).hasMessageContaining("보유 수량");
+        mockServer.verify();
+        verifyNoInteractions(notifyPort);
+    }
+
+    @Test
+    @DisplayName("보유 누락 의심 뒤 재요청이 실패로 끝나도 보유 누락을 사유로 막는다")
+    void analyze_rejects_lost_holdings_when_later_attempts_fail() {
+        expectResponses(withSuccess(envelopeText(LOST_HOLDINGS), MediaType.APPLICATION_JSON),
+                withStatus(HttpStatus.SERVICE_UNAVAILABLE),
+                withSuccess(envelope("invalid-comma"), MediaType.APPLICATION_JSON));
+
+        assertThatThrownBy(() -> adapter.analyze(new byte[]{1}))
+                .isInstanceOf(OcrValidationException.class).hasMessageContaining("보유 수량");
+        mockServer.verify();
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"14533.60", "1453.36"}) // 정상 금액, 금액 검사에도 걸리는 1/10 금액
+    @DisplayName("평단을 못 읽어 전송이 막히면 금액 경고 없이 평단을 사유로 남긴다")
+    void analyze_leaves_missing_avg_price_to_domain_validation(String cycleStart) {
+        String noAvgPrice = OcrFixtures.load("cycle-start-basis-without-avg-price").replace("14533.60", cycleStart);
+        expectResponses(withSuccess(envelopeText(withRealizedPnl(noAvgPrice)), MediaType.APPLICATION_JSON));
+
+        var order = adapter.analyze(new byte[]{1});
+
+        assertThatThrownBy(order::requireSubmittable).hasMessageContaining("평단");
+        verifyNoInteractions(notifyPort); // 보내지 않은 값을 KISTA에서 확인하라고 알리지 않는다
+    }
+
+    // 현사이클 시작 14533.60, 실현수익 -1000에 보유 0으로 읽힌 응답
+    private static String zeroHoldings(String avgPrice, String cash) {
+        return LOST_HOLDINGS.replace("\"holding_qty\":null", "\"holding_qty\":0")
+                .replace("\"current_cycle_realized_pnl\":0", "\"current_cycle_realized_pnl\":-1000")
+                .replace("127.458", avgPrice).replace("1934.92", cash);
+    }
+
+    private static String withRealizedPnl(String responseText) {
+        return responseText.replace("\"season_start_capital\"", "\"current_cycle_realized_pnl\":0,\"season_start_capital\"");
     }
 
     private void expectResponses(ResponseCreator... responses) {

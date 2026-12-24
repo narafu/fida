@@ -6,7 +6,6 @@ import com.fida.adapter.out.ocr.GeminiResponseParser.GeminiOrderResult;
 import com.fida.adapter.out.ocr.GeminiResponseParser.LabeledValue;
 import com.fida.adapter.out.ocr.GeminiResponseParser.OrderTable;
 import com.fida.domain.exception.OcrException;
-import com.fida.domain.exception.OcrValidationException;
 import com.fida.domain.model.OrderItem;
 import com.fida.domain.model.ParsedOrder;
 import org.junit.jupiter.api.DisplayName;
@@ -398,7 +397,7 @@ class OcrReplayRunner {
                 return Outcome.fail(Status.TABLE_ERROR, result.orderTableError());
             }
             return new Outcome(Status.OK, snapshot(result.order()), result.warnings(),
-                    submittable(result.order()), null);
+                    result.order().isSubmittable() && result.rejection().isEmpty(), result.rejection().orElse(null));
         } catch (OcrException | IOException e) {
             return Outcome.fail(Status.PARSE_FAIL, e.getMessage());
         }
@@ -421,15 +420,6 @@ class OcrReplayRunner {
                 .filter(Objects::nonNull)
                 .findFirst()
                 .orElse(null);
-    }
-
-    private static boolean submittable(ParsedOrder order) {
-        try {
-            order.requireSubmittable();
-            return true;
-        } catch (OcrValidationException e) {
-            return false;
-        }
     }
 
     // 운영에서 마지막으로 받은 응답을 현재 코드로 다시 해석 (참고용 — 11-26 이전 응답은 옛 프롬프트 형식)

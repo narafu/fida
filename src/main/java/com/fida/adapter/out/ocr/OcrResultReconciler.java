@@ -13,6 +13,7 @@ import java.math.RoundingMode;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Objects;
+import java.util.Optional;
 
 // Gemini 원시 결과의 오판독 보정·이상치 감지 — 알림 없이 경고 문구만 수집하는 순수 로직
 @Slf4j
@@ -25,6 +26,9 @@ final class OcrResultReconciler {
     // holding_qty 대비 cumulative_qty가 이 배율 이상 벌어지면 Gemini 환각(다른 필드 오독)으로 의심
     private static final int HOLDINGS_MAGNITUDE_MISMATCH_RATIO = 10;
 
+    // 주식에 들어간 돈이 현사이클 시작 금액의 이 비율 이하면 반올림 오차로 본다(평단을 모를 때)
+    private static final BigDecimal STOCK_VALUE_TOLERANCE = new BigDecimal("0.01");
+
     // order_tables 헤더에서 매매 방향을 판별하는 라벨(공백 제거 기준)
     private static final String BUY_LABEL = "매수";
     private static final String SELL_LABEL = "매도";
@@ -33,8 +37,19 @@ final class OcrResultReconciler {
             ParsedOrder order,
             List<String> warnings, // 알림 대상 경고
             String orderTableError, // order_tables 구조 오류 — 정상이면 null, 있으면 결과를 채택하지 말고 재요청
+            String lostHoldings, // 보유 0이 평단·잔금과 모순된 사유 — 정상이면 null, 있으면 재요청하고 끝까지 남으면 전송을 막는다
             String implausibleCycleStart // 현사이클 시작 금액이 추정치와 크게 어긋난 사유 — 정상이면 null, 있으면 전송을 막는다
-    ) {}
+    ) {
+        // 보유 0인데 매도 주문이 있거나 평단·잔금과 모순되면 보유 수량을 놓친 응답으로 의심한다
+        boolean isHoldingsSuspicious() {
+            return lostHoldings != null || order.hasSellWithoutHoldings();
+        }
+
+        // 도메인 검증과 별개로 전송을 막을 사유 — 없으면 빈 값
+        Optional<String> rejection() {
+            return Optional.ofNullable(lostHoldings != null ? lostHoldings : implausibleCycleStart);
+        }
+    }
 
     static Result reconcile(GeminiOrderResult raw) {
         List<String> warnings = new ArrayList<>(); // 호출자가 알림으로 보낼 경고
@@ -61,7 +76,43 @@ final class OcrResultReconciler {
         if (order.hasSellWithoutHoldings()) {
             log.warn("holdings=0 인데 SELL 주문 존재 — 원시 결과: {}", raw);
         }
-        return new Result(order, List.copyOf(warnings), orderTableError, implausibleCycleStart);
+        return new Result(order, List.copyOf(warnings), orderTableError,
+                findLostHoldings(raw, order), implausibleCycleStart);
+    }
+
+    // 보유를 놓친 채 0으로 보내면 KISTA에 그대로 저장돼 고칠 수 없다 — 평단이나 잔금이 보유 0과 모순되면 사유를 돌려준다
+    private static String findLostHoldings(GeminiOrderResult raw, ParsedOrder order) {
+        if (order.holdings() != 0) {
+            return null;
+        }
+        boolean hasAvgPrice = isPositive(raw.avgPrice());
+        BigDecimal stockValue = estimateStockValue(raw, order);
+        if (stockValue == null) {
+            // 실제 보유 0인 표(2026-09-21)는 평단도 비어 있었다
+            return hasAvgPrice ? lostHoldings("평단 " + raw.avgPrice() + "이 있습니다") : null;
+        }
+        // 1주라도 들고 있으면 평단만큼 차이가 난다. 평단을 모르면(프롬프트가 보유 0이면 null로 답하게 한다) 자금 대비 비율로 본다
+        BigDecimal tolerance = hasAvgPrice
+                ? raw.avgPrice().divide(BigDecimal.TWO)
+                : order.currentCycleStart().multiply(STOCK_VALUE_TOLERANCE);
+        return stockValue.compareTo(tolerance) > 0
+                ? lostHoldings("현사이클 시작 " + order.currentCycleStart() + " 중 " + stockValue + "이 주식에 들어가 있습니다")
+                : null;
+    }
+
+    private static String lostHoldings(String evidence) {
+        String reason = "보유 수량이 없거나 0인데 " + evidence + " — 보유 수량이나 금액 오판독 가능성, 이미지와 대조 필요";
+        log.warn("{}", reason);
+        return reason;
+    }
+
+    // 현사이클 자금(시작 금액+실현수익) 중 잔금으로 남지 않은 돈 — 값이 하나라도 없으면 null
+    private static BigDecimal estimateStockValue(GeminiOrderResult raw, ParsedOrder order) {
+        BigDecimal cashBalance = findRowValue(raw.capitalRows(), "잔금");
+        if (cashBalance == null || order.currentCycleStart() == null || order.currentCycleRealizedPnl() == null) {
+            return null;
+        }
+        return order.currentCycleStart().add(order.currentCycleRealizedPnl()).subtract(cashBalance);
     }
 
     private static void warn(List<String> warnings, String warning) {
@@ -142,7 +193,7 @@ final class OcrResultReconciler {
             return new ReadHoldings(cumulativeQty, true);
         }
         if (holdingQty == null && cumulativeQty == null) {
-            // 0으로 기록되면 알림·KISTA에선 실제 0과 구분되지 않는다 — 매도 주문이 있으면 검증에서 막히고, 없으면 경고로 알린다
+            // 0으로 기록되면 알림·KISTA에선 실제 0과 구분되지 않는다 — 매도 주문·평단·잔금과 모순되면 막히고, 아니면 경고로 알린다
             warn(warnings, "보유 수량을 읽지 못함(holding_qty·cumulative_qty 모두 없음) — 0으로 기록, KISTA 보유 수량 확인 필요");
             return new ReadHoldings(0, false);
         }
