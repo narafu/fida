@@ -8,7 +8,8 @@
 | `roles` | 적용 순서. `playwright-server` → `fida` |
 | `images` | role별 이미지 repo |
 | `caddy/fida.caddy` | 도메인 라우팅. `/actuator/health`만 공개, 나머지 404 |
-| `../hooks/pre-apply.sh` | 배포 금지 창(화~토 06:55~07:40 KST) 검사. infra reconcile.yml이 실행한다 |
+
+배포 금지 창(화~토 06:55~07:40 KST)은 kista-infra `deploy/app-policy`의 fida `deploy_window` 줄이 정하고 infra가 배포 직전에 검사한다. 07:00 스케줄이나 07:20 재시도 시각·소요가 바뀌면 그 줄도 함께 고친다. 끝 07:40은 07:20 재시도의 최악 소요 약 15분(스크래핑 180초 + Gemini 3회×120초 + 재시도 대기 2회×60초 + KISTA·텔레그램 각 120초)에 여유 5분을 더한 값이다. 이 여유는 재시도가 앞 실행을 기다리는 시간(최대 5분, `TradingRunService.RETRY_WAIT`)으로 쓰인다.
 
 네트워크: fida는 `shared_net`(Caddy)과 `browser_net`(playwright 전용), playwright-server는 `browser_net`만. 둘 다 `data_net`(postgres/redis)에는 들어가지 않는다.
 
@@ -59,10 +60,10 @@ sudo chown -R 100:101 /opt/fida/.fida-state
 1. `main` push → 테스트
 2. arm64 이미지 2개(`fida`, `fida-playwright-server`) 빌드 → GHCR push (SHA 태그)
 3. kista-infra `reconcile.yml`에 `workflow_dispatch`(ref main, inputs `app`·`config`·`roles`·`sha`, `force=false` 고정) — `roles=playwright-server=<sha> fida=<sha>`. 토큰은 GitHub App `kista-infra-dispatch`의 Actions 쓰기 권한만 받는다(Contents 쓰기는 infra main push = 무승인 배포까지 열어 쓰지 않는다)
-4. infra reconcile.yml: pre-apply hook(배포 금지 창) → bundle 업로드 → `reconcile.sh fida <id>` (role별 stop-first 교체·헬스 게이트, 실패 시 이전 release로 자동 롤백) → Caddy 스니펫 설치·reload
+4. infra reconcile.yml: 배포 전 검사(배포 금지 창) → bundle 업로드 → `reconcile.sh fida <id>` (role별 stop-first 교체·헬스 게이트, 실패 시 이전 release로 자동 롤백) → Caddy 스니펫 설치·reload
 5. 결과는 이 레포 커밋의 status `deploy/production`
 
-긴급 배포(pre-apply hook 생략)는 kista-infra Actions에서 `Reconcile App`을 직접 실행한다 — `app=fida`, `force=true`, `config`·`roles`(`playwright-server=<sha> fida=<sha>`)에 목표 SHA. 비우면 state를 유지해 "변경 없음"으로 끝난다. 이 레포 `Server Deploy`에는 force 입력이 없다(App 토큰의 force는 infra가 거부한다).
+긴급 배포(배포 전 검사 생략)는 kista-infra Actions에서 `Reconcile App`을 직접 실행한다 — `app=fida`, `force=true`, `config`·`roles`(`playwright-server=<sha> fida=<sha>`)에 목표 SHA. 비우면 state를 유지해 "변경 없음"으로 끝난다. 이 레포 `Server Deploy`에는 force 입력이 없다(App 토큰의 force는 infra가 거부한다).
 
 ## 수동 트리거
 
