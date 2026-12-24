@@ -48,4 +48,4 @@ bash gradlew check                  # Java 테스트, 아키텍처 규칙, 형�
 - 어댑터와 OCR 보정 규칙: [src/main/java/com/fida/adapter/CLAUDE.md](src/main/java/com/fida/adapter/CLAUDE.md)
 - 배포와 서버 운영: [deploy/server/README.md](deploy/server/README.md)
 
-`main`에 push하면 운영에 배포된다(문서만 바뀐 push는 제외). 화~토 06:55~07:40 KST에는 배포가 막힌다.
+`main`에 push하면 운영에 배포된다(문서만 바뀐 push는 제외). 화~토 06:55~07:45 KST에는 배포가 막힌다.
