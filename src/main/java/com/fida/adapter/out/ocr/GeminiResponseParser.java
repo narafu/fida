@@ -28,8 +28,8 @@ final class GeminiResponseParser {
         String jsonStr = extractJson(text);
         // unquoted 숫자 뒤 한글 제거: "holding_qty": 7년 → "holding_qty": 7
         jsonStr = KOREAN_IN_NUMBER.matcher(jsonStr).replaceAll("$1");
-        // current_cycle_start 조용한 null 처리(날짜 문자열 등 숫자 변환 실패) 원인 진단용
-        log.info("Gemini 원문 JSON 응답: {}", jsonStr);
+        // current_cycle_start 조용한 null 처리(날짜 문자열 등 숫자 변환 실패) 원인 진단용 — 같은 응답은 OcrArchive(response-N.txt)에도 남아 운영 로그에는 싣지 않는다
+        log.debug("Gemini 원문 JSON 응답: {}", jsonStr);
         try {
             return objectMapper.readValue(jsonStr, GeminiOrderResult.class);
         } catch (JacksonException e) {

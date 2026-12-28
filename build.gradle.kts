@@ -20,6 +20,14 @@ configurations {
     }
 }
 
+// OCR 재생 비교 도구(OcrReplayRunner) 전용 소스셋 — 운영 코드와 같은 패키지에서 package-private 클래스를 쓰되 일반 테스트에서는 빠진다
+val replay: SourceSet by sourceSets.creating {
+    compileClasspath += sourceSets.main.get().output + sourceSets.test.get().output
+    runtimeClasspath += sourceSets.main.get().output + sourceSets.test.get().output
+}
+configurations[replay.implementationConfigurationName].extendsFrom(configurations.testImplementation.get())
+configurations[replay.runtimeOnlyConfigurationName].extendsFrom(configurations.testRuntimeOnly.get())
+
 repositories {
     mavenCentral()
 }
@@ -61,6 +69,21 @@ tasks.named<Test>("test") {
     systemProperty("junit.jupiter.execution.parallel.enabled", "true")
     systemProperty("junit.jupiter.execution.parallel.mode.default", "concurrent")
     systemProperty("junit.jupiter.execution.parallel.config.strategy", "dynamic")
+}
+
+// 수동 실행: OCR_REPLAY_DIR=... GEMINI_API_KEY=... bash gradlew ocrReplay -i
+tasks.register<Test>("ocrReplay") {
+    description = "보관 이미지로 Gemini 프롬프트·모델 조합을 다시 돌려 비교한다 (수동 실행)"
+    group = "verification"
+    testClassesDirs = replay.output.classesDirs
+    classpath = replay.runtimeClasspath
+    useJUnitPlatform()
+    jvmArgs("-XX:+EnableDynamicAgentLoading")
+}
+
+// 재생 도구가 운영 코드 변경으로 깨지지 않았는지는 check가 컴파일로 확인한다
+tasks.named("check") {
+    dependsOn(tasks.named(replay.classesTaskName))
 }
 
 // import 순서·공백만 맞춘다 — 전체 재포맷은 하지 않는다
