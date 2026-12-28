@@ -12,7 +12,7 @@ import java.time.Duration;
 @ConfigurationProperties(prefix = "gemini")
 record GeminiProperties(
         @NotBlank String apiKey,
-        @DefaultValue("60s") Duration retryDelay // 503 응답 뒤 다시 요청하기까지의 대기
+        @DefaultValue("60s") Duration retryDelay // 일시 서버 오류(500·502·503·504) 뒤 다시 요청하기까지의 대기
 ) {
     // 로그에 섞여도 키가 드러나지 않게 가린다
     @Override
