@@ -30,7 +30,6 @@ import java.security.MessageDigest;
 import java.time.Duration;
 import java.util.ArrayList;
 import java.util.Arrays;
-import java.util.Base64;
 import java.util.HashSet;
 import java.util.HexFormat;
 import java.util.LinkedHashMap;
@@ -45,8 +44,8 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 // 03 태스크 4: 보관 이미지(ocr-archive)로 프롬프트·모델 조합을 다시 돌려 최종 ParsedOrder를 비교하는 수동 실행 도구
 // 실행 예: OCR_REPLAY_DIR=~/fida-ocr-replay/ocr-archive GEMINI_API_KEY=... \
-//          bash gradlew test --tests "com.fida.adapter.out.ocr.OcrReplayRunner" -i
-// OCR_REPLAY_DIR이 없으면 건너뛰므로 CI·일반 테스트에는 영향 없다. 결과는 OCR_REPLAY_OUT(기본 build/ocr-replay, git 제외)
+//          bash gradlew ocrReplay -i
+// 별도 소스셋(src/replay)이라 test·check에서는 돌지 않고 컴파일만 확인한다. OCR_REPLAY_DIR이 없으면 건너뛴다. 결과는 OCR_REPLAY_OUT(기본 build/ocr-replay, git 제외)
 // Gemini 응답은 OUT/responses/에 캐시해 한도로 멈춰도 다음 실행이 이어 간다. 보관 이미지·결과를 git에 올리지 않는다
 @Tag("ocr-replay")
 @EnabledIfEnvironmentVariable(named = "OCR_REPLAY_DIR", matches = ".+")
@@ -644,20 +643,15 @@ class OcrReplayRunner {
         return text;
     }
 
-    // 운영 GeminiClient.buildRequest와 같은 형태 — 조합에 따라 프롬프트와 responseJsonSchema만 다르다
+    // 운영과 같은 조립(GeminiRequestBody) — 조합에 따라 프롬프트와 responseJsonSchema만 다르다
     static Map<String, Object> request(Combo combo, List<byte[]> images) throws IOException {
-        List<Object> parts = new ArrayList<>();
-        parts.add(Map.of("text", combo.mode() == Mode.ROWS ? ROWS_PROMPT : GeminiClient.PROMPT));
-        for (byte[] img : images) {
-            parts.add(Map.of("inline_data", Map.of("mime_type", "image/png",
-                    "data", Base64.getEncoder().encodeToString(img))));
-        }
-        Map<String, Object> config = new LinkedHashMap<>();
-        config.put("temperature", 0);
-        config.put("responseMimeType", "application/json");
-        if (combo.mode() == Mode.SCHEMA) config.put("responseJsonSchema", currentSchema());
-        if (combo.mode() == Mode.ROWS) config.put("responseJsonSchema", MAPPER.readTree(ROWS_SCHEMA));
-        return Map.of("contents", List.of(Map.of("parts", parts)), "generationConfig", config);
+        String prompt = combo.mode() == Mode.ROWS ? ROWS_PROMPT : GeminiClient.PROMPT;
+        Object schema = switch (combo.mode()) {
+            case SCHEMA -> currentSchema();
+            case ROWS -> MAPPER.readTree(ROWS_SCHEMA);
+            case CURRENT -> null;
+        };
+        return GeminiRequestBody.of(prompt, images, schema);
     }
 
     // 현행 프롬프트 필드 그대로, 형식은 후보와 같은 JSON Schema. 수량은 소수 금액 오독 감지가 살아 있도록 number

@@ -15,10 +15,8 @@ import java.io.IOException;
 import java.io.InputStream;
 import java.io.UncheckedIOException;
 import java.nio.charset.StandardCharsets;
-import java.util.Base64;
 import java.util.HexFormat;
 import java.util.List;
-import java.util.Map;
 import java.util.Objects;
 
 // Gemini generateContent 1회 호출 — 재시도 판단은 호출자(GeminiVisionAdapter) 몫
@@ -48,7 +46,7 @@ class GeminiClient {
                     .uri(ENDPOINT)
                     .contentType(MediaType.APPLICATION_JSON)
                     .header("x-goog-api-key", properties.apiKey())
-                    .body(buildRequest(image))
+                    .body(GeminiRequestBody.of(PROMPT, List.of(image), null))
                     .retrieve()
                     .body(GeminiResponse.class);
         } catch (HttpClientErrorException.TooManyRequests e) {
@@ -78,22 +76,6 @@ class GeminiClient {
         } catch (IOException e) {
             throw new UncheckedIOException("프롬프트를 읽지 못했습니다: " + path, e);
         }
-    }
-
-    private Object buildRequest(byte[] image) {
-        var parts = List.of(
-                Map.of("text", PROMPT),
-                Map.of("inline_data", Map.of(
-                        // 스크래퍼가 게시글 원본 이미지를 PNG로 변환해 보낸다 (playwright-server/post-images.js toPng)
-                        "mime_type", "image/png",
-                        "data", Base64.getEncoder().encodeToString(image)
-                )));
-        // temperature 0: 동일 이미지 재요청 시 결과가 달라지는 비결정적 응답 방지
-        // responseMimeType JSON: 코드펜스·따옴표 없는 콤마 숫자(14,299.87) 등 문법 오류 JSON 응답 차단
-        return Map.of(
-                "contents", List.of(Map.of("parts", parts)),
-                "generationConfig", Map.of("temperature", 0, "responseMimeType", "application/json")
-        );
     }
 
     private void logImageDiagnostics(byte[] image) {
