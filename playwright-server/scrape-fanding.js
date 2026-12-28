@@ -8,7 +8,7 @@
 //   FANDING_PASSWORD - 로그인 비밀번호
 //
 // 출력 JSON:
-//   { success: true, postTitle, postDate: "YYYY-MM-DD" 또는 null(페이지에서 못 찾음), postUrl, images: [{ base64, mimeType }] }
+//   { success: true, postTitle, postDate: "YYYY-MM-DD" 또는 null(페이지에서 못 찾음), postUrl, images: [{ base64, mimeType, width, height }] }
 //   { success: false, code: 원인 코드(scrape-error.js) 또는 null, error }
 
 const { launchBrowser } = require('./browser');

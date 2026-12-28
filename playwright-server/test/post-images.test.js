@@ -1,7 +1,7 @@
 // post-images.js의 순수 함수 단위 테스트 — 브라우저 없이 node --test로 돈다 (npm ci 불필요)
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const { verify, withoutHash } = require('../post-images');
+const { readOriginalImages, verify, withoutHash } = require('../post-images');
 
 const meta = { naturalWidth: 610, naturalHeight: 802, shownWidth: 610, shownHeight: 802 };
 const png = (width, height) => ({ width, height });
@@ -34,4 +34,17 @@ test('verify는 업로드 원본 크기와만 다르면 경고 로그만 남긴�
   assert.doesNotThrow(() => verify('3번째 이미지', png(610, 802), withUpload, (m) => logs.push(m)));
   assert.equal(logs.length, 1);
   assert.match(logs[0], /업로드 원본\(1220x1604\)/);
+});
+
+test('readOriginalImages는 이미지마다 PNG와 함께 가로·세로 크기를 돌려준다', async () => {
+  const src = 'https://cdn.example.com/table.webp';
+  const handle = { evaluate: async () => ({ src, naturalWidth: 610, naturalHeight: 802, shownWidth: 610, shownHeight: 802 }) };
+  const page = { waitForFunction: async () => {} };
+  const blank = { evaluate: async () => ({ base64: 'UE5H', width: 610, height: 802 }), close: async () => {} };
+  const browser = { newPage: async () => blank };
+  const responses = new Map([[src, { ok: () => true, status: () => 200, content: async () => new Uint8Array([1, 2]) }]]);
+
+  const images = await readOriginalImages(browser, page, [handle], responses);
+
+  assert.deepEqual(images, [{ base64: 'UE5H', mimeType: 'image/png', width: 610, height: 802 }]);
 });

@@ -4,6 +4,7 @@ import com.fida.application.port.output.ScraperPort;
 import com.fida.domain.exception.ScraperException;
 import com.fida.domain.model.ScrapedPost;
 import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Component;
 import org.springframework.web.client.HttpStatusCodeException;
 import org.springframework.web.client.RestClient;
@@ -12,6 +13,7 @@ import org.springframework.web.client.RestClientException;
 import java.time.Clock;
 import java.time.LocalDate;
 
+@Slf4j
 @Component
 @RequiredArgsConstructor
 class FandingScraperAdapter implements ScraperPort {
@@ -30,6 +32,7 @@ class FandingScraperAdapter implements ScraperPort {
             throw new ScraperException("스크래핑 실패: null 응답");
         }
         response.requireSuccess();
+        log.info("게시글 {}", response.imageSummary()); // 매매표를 고르기 전에 남겨 이미지가 모자란 날에도 남는다
         byte[] image = response.tradeTableImage();
         // 오늘로 대신하면 지난 글 검사를 늘 통과해 어제 글이 오늘 매매로 전송될 수 있다
         var postDate = PostDateResolver.resolve(response.postTitle(), response.postDate(), LocalDate.now(clock))
