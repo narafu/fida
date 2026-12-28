@@ -66,6 +66,9 @@ alert-webhook:
   url: ${ALERT_WEBHOOK_URL:}
 
 logging:
+  pattern:
+    # 실행 하나의 줄에 [run=<id 8자리> <경로>]를 붙인다(TradingRunService). 실행 밖의 줄에는 빈 표시를 남기지 않는다
+    correlation: "%replace([run=%X{runId} %X{trigger}] ){'\\[run= \\] ', ''}"
   level:
     root: INFO
     com.fida: INFO   # 운영 기본값 — 로컬은 application-local.yml에서 DEBUG
