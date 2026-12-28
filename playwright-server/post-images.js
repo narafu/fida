@@ -40,7 +40,8 @@ async function readOriginalImages(browser, page, handles, responses, log = () =>
       // content()는 Uint8Array를 준다(puppeteer 23+) — base64 인코딩을 위해 Buffer로 감싼다
       const png = await toPng(blank, Buffer.from(await response.content()));
       verify(label, png, meta, log);
-      images.push({ base64: png.base64, mimeType: 'image/png' });
+      // 크기는 Java가 이미지 수·크기·고른 순번을 로그 한 줄로 남기는 데 쓴다 — 매매표가 몇 번째인지 판단할 근거
+      images.push({ base64: png.base64, mimeType: 'image/png', width: png.width, height: png.height });
     }
     return images;
   } finally {

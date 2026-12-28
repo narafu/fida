@@ -14,7 +14,7 @@ npm test                # 순수 함수 단위 테스트(test/, node --test) —
 ## API
 
 - `GET /health` — 시작 시 브라우저 기동 셀프테스트 성공 후 200, 진행 중·실패면 503 (`status: starting | browser launch failed`)
-- `GET /scrape` — fanding.kr 최신 게시물 스크래핑. 응답: `{ success, postTitle, postDate, postUrl, images: [{ base64, mimeType }] }` (`postDate`는 페이지에서 못 찾으면 null — Java는 제목 날짜를 먼저 쓰고, 둘 다 없으면 실패 처리) / 실패: `{ success: false, code, error, status, signal, stdout, stderr }`
+- `GET /scrape` — fanding.kr 최신 게시물 스크래핑. 응답: `{ success, postTitle, postDate, postUrl, images: [{ base64, mimeType, width, height }] }` (`postDate`는 페이지에서 못 찾으면 null — Java는 제목 날짜를 먼저 쓰고, 둘 다 없으면 실패 처리) / 실패: `{ success: false, code, error, status, signal, stdout, stderr }`
 - 스크래핑 진행 중 새 스크래핑 요청은 503 `{ success: false, error: "scrape already in progress" }` (동시 실행 방지)
 
 `code`는 실패 알림 요약이 있는 원인에만 붙고(`scrape-error.js`의 `CODES`) 나머지는 null이다. 코드를 바꾸면 Java `SidecarFailure`를 함께 고친다.
