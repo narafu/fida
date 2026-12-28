@@ -4,6 +4,7 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
+import org.junit.jupiter.api.parallel.Isolated;
 import org.springframework.boot.test.system.CapturedOutput;
 import org.springframework.boot.test.system.OutputCaptureExtension;
 import org.springframework.http.HttpMethod;
@@ -18,6 +19,8 @@ import static org.springframework.test.web.client.match.MockRestRequestMatchers.
 import static org.springframework.test.web.client.response.MockRestResponseCreators.withServerError;
 import static org.springframework.test.web.client.response.MockRestResponseCreators.withSuccess;
 
+// 핑 실패 로그를 콘솔 출력으로 확인하므로 다른 테스트와 겹쳐 돌리지 않는다 — 병렬로 돌면 출력 캡처가 로그를 놓쳐 가끔 실패했다
+@Isolated
 @DisplayName("HeartbeatAdapter 테스트")
 class HeartbeatAdapterTest {
 
