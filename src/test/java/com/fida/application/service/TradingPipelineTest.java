@@ -43,9 +43,6 @@ class TradingPipelineTest {
 
     @Mock ScraperPort scraperPort;
     @Mock OcrPort ocrPort;
-    // 매매 보고와 운영 알림을 한 목으로 — 텔레그램 어댑터가 두 포트를 함께 구현하는 것과 같다
-    interface Notifier extends TradeReportPort, OperationsAlertPort {}
-
     @Mock Notifier notifyPort;
     @Mock KistaPort kistaPort;
 
@@ -532,4 +529,7 @@ class TradingPipelineTest {
     private static OcrReading reading(ParsedOrder order) {
         return new OcrReading(order, List.of());
     }
+
+    // 매매 보고와 운영 알림을 한 목으로 — 텔레그램 어댑터가 두 포트를 함께 구현하는 것과 같다
+    interface Notifier extends TradeReportPort, OperationsAlertPort {}
 }
