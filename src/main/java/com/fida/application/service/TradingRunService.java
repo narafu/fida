@@ -2,7 +2,7 @@ package com.fida.application.service;
 
 import com.fida.application.port.input.ProcessTradingRecordUseCase;
 import com.fida.application.port.output.HeartbeatPort;
-import com.fida.application.port.output.NotifyPort;
+import com.fida.application.port.output.OperationsAlertPort;
 import com.fida.domain.exception.RunInProgressException;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -29,7 +29,7 @@ public class TradingRunService implements ProcessTradingRecordUseCase {
     private static final Duration RETRY_WAIT = Duration.ofMinutes(5);
 
     private final TradingPipeline pipeline;
-    private final NotifyPort notify;
+    private final OperationsAlertPort alerts; // 실패 알림 — 이 클래스가 유일한 발신처
     private final HeartbeatPort heartbeat;
 
     private final Semaphore slot = new Semaphore(1); // 실행 자리 하나 — 수동·스케줄·재시도가 함께 쓴다
@@ -96,7 +96,7 @@ public class TradingRunService implements ProcessTradingRecordUseCase {
     private void reportFailure(String stage, Throwable cause) {
         log.error("{} 실패", stage, cause);
         try {
-            notify.notifyApplicationFailure(stage, cause);
+            alerts.notifyApplicationFailure(stage, cause);
         } catch (RuntimeException | Error e) {
             // 알림이 실패해도 07:20 재시도 예약과 원래 예외 전파는 이어져야 한다
             log.error("{} 실패 알림 전송 실패", stage, e);

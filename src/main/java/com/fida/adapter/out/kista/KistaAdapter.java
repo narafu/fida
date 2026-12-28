@@ -1,8 +1,8 @@
 package com.fida.adapter.out.kista;
 
 import com.fida.application.port.output.KistaPort;
+import com.fida.application.port.output.KistaSendResult;
 import com.fida.domain.exception.KistaException;
-import com.fida.domain.model.KistaSendResult;
 import com.fida.domain.model.TradingRecord;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;

@@ -1,4 +1,4 @@
-package com.fida.domain.model;
+package com.fida.application.port.output;
 
 import java.util.UUID;
 

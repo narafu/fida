@@ -8,7 +8,9 @@ import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.scheduling.TaskScheduler;
 import org.springframework.scheduling.annotation.Scheduled;
 
+import java.time.Clock;
 import java.time.Instant;
+import java.time.ZoneId;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
@@ -24,7 +26,10 @@ class FandingSchedulerTest {
 
     private final ProcessTradingRecordUseCase useCase = mock(ProcessTradingRecordUseCase.class);
     private final TaskScheduler taskScheduler = mock(TaskScheduler.class);
-    private final FandingScheduler scheduler = new FandingScheduler(useCase, taskScheduler);
+    // 07:00 KST 기동으로 고정 — 재시도 시각을 정확히 비교한다
+    private static final Instant STARTED_AT = Instant.parse("2026-12-15T22:00:00Z");
+    private final FandingScheduler scheduler =
+            new FandingScheduler(useCase, taskScheduler, Clock.fixed(STARTED_AT, ZoneId.of("Asia/Seoul")));
 
     @Test
     @DisplayName("정규 실행이 성공하면 재시도를 예약하지 않는다")
@@ -41,13 +46,11 @@ class FandingSchedulerTest {
     @DisplayName("정규 실행이 실패하면 기동 시각에서 20분 뒤로 재시도를 1회 예약한다")
     void run_schedules_retry_after_20_minutes_on_failure() {
         when(useCase.runScheduled()).thenReturn(false);
-        Instant before = Instant.now();
-
         scheduler.run();
 
         var retryAt = ArgumentCaptor.forClass(Instant.class);
         verify(taskScheduler, times(1)).schedule(any(Runnable.class), retryAt.capture());
-        assertThat(retryAt.getValue()).isBetween(before.plusSeconds(20 * 60), Instant.now().plusSeconds(20 * 60));
+        assertThat(retryAt.getValue()).isEqualTo(STARTED_AT.plusSeconds(20 * 60));
         verify(useCase, never()).retryScheduled(); // 예약만 하고 바로 돌리지 않는다
     }
 

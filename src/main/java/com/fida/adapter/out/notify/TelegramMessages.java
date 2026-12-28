@@ -55,8 +55,11 @@ final class TelegramMessages {
         return message.toString();
     }
 
-    static String ocrWarning(String warning) {
-        return "⚠️ OCR 검증 경고\n" + warning;
+    // 한 번의 판독에서 나온 경고를 한 메시지로 — 한 건이면 예전 문구 그대로, 여러 건이면 줄마다 나열
+    static String ocrWarnings(List<String> warnings) {
+        String body = warnings.size() == 1 ? warnings.getFirst()
+                : warnings.stream().map(w -> "• " + w).collect(Collectors.joining("\n"));
+        return "⚠️ OCR 검증 경고\n" + body;
     }
 
     private static String formatLines(List<OrderItem> items) {

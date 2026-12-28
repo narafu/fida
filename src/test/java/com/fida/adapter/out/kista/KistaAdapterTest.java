@@ -1,7 +1,7 @@
 package com.fida.adapter.out.kista;
 
+import com.fida.application.port.output.KistaSendResult;
 import com.fida.domain.exception.KistaException;
-import com.fida.domain.model.KistaSendResult;
 import com.fida.domain.model.OrderItem;
 import com.fida.domain.model.ParsedOrder;
 import com.fida.domain.model.ScrapedPost;
