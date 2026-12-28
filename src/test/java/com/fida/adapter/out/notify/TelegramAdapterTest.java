@@ -172,13 +172,25 @@ class TelegramAdapterTest {
 
     @Test
     @DisplayName("OCR 검증 경고 메시지를 전송한다")
-    void notifyOcrWarning_sends_warning_message() {
+    void notifyOcrWarnings_sends_warning_message() {
         mockServer.expect(requestTo(API_URL))
                 .andExpect(method(HttpMethod.POST))
                 .andExpect(content().string(containsString("OCR 검증 경고")))
                 .andRespond(withSuccess("{\"ok\":true}", MediaType.APPLICATION_JSON));
 
-        adapter.notifyOcrWarning("current_cycle_start 혼동 의심");
+        adapter.notifyOcrWarnings(List.of("current_cycle_start 혼동 의심"));
+
+        mockServer.verify();
+    }
+
+    @Test
+    @DisplayName("OCR 경고가 여러 건이면 한 메시지에 줄마다 나열한다")
+    void notifyOcrWarnings_bundles_multiple_warnings() {
+        mockServer.expect(requestTo(API_URL))
+                .andExpect(content().string(containsString("⚠️ OCR 검증 경고\\n• 경고1\\n• 경고2")))
+                .andRespond(withSuccess("{\"ok\":true}", MediaType.APPLICATION_JSON));
+
+        adapter.notifyOcrWarnings(List.of("경고1", "경고2"));
 
         mockServer.verify();
     }
@@ -204,7 +216,7 @@ class TelegramAdapterTest {
 
         assertThatCode(() -> {
             adapter.notifyApplicationFailure("stage", new RuntimeException("x"));
-            adapter.notifyOcrWarning("경고");
+            adapter.notifyOcrWarnings(List.of("경고"));
         }).doesNotThrowAnyException();
     }
 }

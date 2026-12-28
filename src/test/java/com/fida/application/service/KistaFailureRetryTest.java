@@ -3,13 +3,15 @@ package com.fida.application.service;
 import com.fida.adapter.in.schedule.FandingScheduler;
 import com.fida.application.port.output.HeartbeatPort;
 import com.fida.application.port.output.KistaPort;
-import com.fida.application.port.output.NotifyPort;
+import com.fida.application.port.output.KistaSendResult;
 import com.fida.application.port.output.OcrPort;
+import com.fida.application.port.output.OcrReading;
+import com.fida.application.port.output.OperationsAlertPort;
 import com.fida.application.port.output.ScraperPort;
+import com.fida.application.port.output.TradeReportPort;
 import com.fida.domain.exception.KistaException;
 import com.fida.domain.exception.OcrValidationException;
 import com.fida.domain.exception.RunInProgressException;
-import com.fida.domain.model.KistaSendResult;
 import com.fida.domain.model.OrderItem;
 import com.fida.domain.model.ParsedOrder;
 import com.fida.domain.model.ScrapedPost;
@@ -48,7 +50,10 @@ class KistaFailureRetryTest {
     // 포트 목 — 외부 연동 없이 파이프라인 흐름만 검증
     private final ScraperPort scraper = mock(ScraperPort.class);
     private final OcrPort ocr = mock(OcrPort.class);
-    private final NotifyPort notify = mock(NotifyPort.class);
+    // 매매 보고와 운영 알림을 한 목으로 — 텔레그램 어댑터가 두 포트를 함께 구현하는 것과 같다
+    interface Notifier extends TradeReportPort, OperationsAlertPort {}
+
+    private final Notifier notify = mock(Notifier.class);
     private final KistaPort kista = mock(KistaPort.class);
     private final HeartbeatPort heartbeat = mock(HeartbeatPort.class);
     private final TaskScheduler taskScheduler = mock(TaskScheduler.class);
@@ -59,14 +64,14 @@ class KistaFailureRetryTest {
 
     // 실제 서비스 + 실제 스케줄러 조합
     private final TradingRunService service = new TradingRunService(
-            new TradingPipeline(scraper, ocr, notify, kista, RUN_DAY), notify, heartbeat);
-    private final FandingScheduler scheduler = new FandingScheduler(service, taskScheduler);
+            new TradingPipeline(scraper, ocr, notify, notify, kista, RUN_DAY), notify, heartbeat);
+    private final FandingScheduler scheduler = new FandingScheduler(service, taskScheduler, RUN_DAY);
 
     @BeforeEach
     void setUp() {
         var post = new ScrapedPost("매매표", LocalDate.of(2026, 12, 15), "https://fanding.kr/1", new byte[]{1});
         when(scraper.scrape()).thenReturn(post);
-        when(ocr.analyze(any())).thenReturn(new ParsedOrder(List.of(), List.of(), new BigDecimal("1000"), BigDecimal.ZERO, null, 0));
+        when(ocr.analyze(any())).thenReturn(reading(new ParsedOrder(List.of(), List.of(), new BigDecimal("1000"), BigDecimal.ZERO, null, 0)));
     }
 
     @Test
@@ -105,7 +110,7 @@ class KistaFailureRetryTest {
     void incomplete_ocr_result_schedules_retry_without_kista() {
         var incomplete = new ParsedOrder(List.of(OrderItem.of(new BigDecimal("26.10"), null)), List.of(),
                 new BigDecimal("1000"), BigDecimal.ZERO, null, 0);
-        when(ocr.analyze(any())).thenReturn(incomplete);
+        when(ocr.analyze(any())).thenReturn(reading(incomplete));
 
         scheduler.run();
 
@@ -195,5 +200,10 @@ class KistaFailureRetryTest {
         verify(kista, times(2)).sendOrders(any());
         verify(notify, never()).notifyApplicationFailure(eq("FIDA scheduler 재시도"), any());
         verify(heartbeat, times(1)).ping();
+    }
+
+    // 경고 없는 판독 결과
+    private static OcrReading reading(ParsedOrder order) {
+        return new OcrReading(order, List.of());
     }
 }

@@ -1,10 +1,11 @@
 package com.fida.application.service;
 
 import com.fida.application.port.output.KistaPort;
-import com.fida.application.port.output.NotifyPort;
+import com.fida.application.port.output.KistaSendResult;
 import com.fida.application.port.output.OcrPort;
+import com.fida.application.port.output.OperationsAlertPort;
 import com.fida.application.port.output.ScraperPort;
-import com.fida.domain.model.KistaSendResult;
+import com.fida.application.port.output.TradeReportPort;
 import com.fida.domain.model.ScrapedPost;
 import com.fida.domain.model.TradingRecord;
 import lombok.RequiredArgsConstructor;
@@ -25,7 +26,8 @@ class TradingPipeline {
 
     private final ScraperPort scraper;
     private final OcrPort ocr;
-    private final NotifyPort notify;
+    private final TradeReportPort report; // 매매 알림·KISTA 결과 알림
+    private final OperationsAlertPort alerts; // OCR 판독 의심 경고 (실패 알림은 TradingRunService가 보낸다)
     private final KistaPort kista;
     private final Clock clock; // 실행일(KST) 판단 기준 — ClockConfig
 
@@ -36,12 +38,12 @@ class TradingPipeline {
     // 스크래핑부터 KISTA 전송까지 전체 실행
     void process() {
         lastRun = new RunState.Incomplete(); // 새 전체 실행은 이전 성공·실패 상태를 모두 버린다 — 수동 트리거도 항상 전체 실행
-        long startedAt = System.currentTimeMillis();
+        long startedAt = clock.millis();
         var post = scraper.scrape();
         post.requireNotOlderThan(LocalDate.now(clock)); // 지난 글이면 OCR 전에 실패 → 07:20 재시도
         processPost(post);
         // 서버 로그만으로 실행 결과를 확인할 수 있도록 전체 완료·소요 시간 기록
-        log.info("파이프라인 완료 ({}ms)", System.currentTimeMillis() - startedAt);
+        log.info("파이프라인 완료 ({}ms)", clock.millis() - startedAt);
     }
 
     // 07:20 재시도 — 매매 알림 중복, Gemini 재호출, OCR 재판독으로 값이 달라져 매매 알림과 KISTA가 어긋나는 것을 막는다
@@ -62,10 +64,15 @@ class TradingPipeline {
 
     // OCR → Telegram → Kista 공통 파이프라인
     private void processPost(ScrapedPost post) {
-        var order = ocr.analyze(post.image());
+        var reading = ocr.analyze(post.image());
+        var order = reading.order();
         var record = TradingRecord.of(post, order);
         // 검증 실패 시 매매 알림·KISTA 모두 건너뛴다 — 일부만 반영된 상태를 남기지 않고 07:20 재시도의 OCR 재실행으로 복구
         order.requireSubmittable();
+        // 판독 의심 경고는 전송될 결과에만 한 알림으로 보낸다 — 막히는 날은 실패 알림 한 건만 나가고 경고는 보정 단계 로그에 남는다
+        if (!reading.warnings().isEmpty()) {
+            alerts.notifyOcrWarnings(reading.warnings());
+        }
         runSteps(record, EnumSet.allOf(PipelineStep.class));
     }
 
@@ -105,7 +112,7 @@ class TradingPipeline {
 
     private void run(PipelineStep step, TradingRecord record) {
         switch (step) {
-            case TRADE_NOTIFY -> notify.notify(record);
+            case TRADE_NOTIFY -> report.notify(record);
             case KISTA -> sendToKista(record);
         }
     }
@@ -115,12 +122,12 @@ class TradingPipeline {
         switch (kista.sendOrders(record)) {
             case KistaSendResult.Saved(var id) -> {
                 log.info("KISTA 전송 완료 id={} tradeDate={}", id, record.date());
-                notify.notifyKistaSuccess(record, id);
+                report.notifyKistaSuccess(record, id);
             }
             case KistaSendResult.AlreadyStored() -> {
                 // 07:00 성공 뒤 재시도 등으로 다른 내용이 이미 있음 — 실패로 두면 재시도가 반복 실패하므로 경고만
                 log.warn("KISTA에 다른 내용이 이미 저장돼 이번 값은 반영되지 않음 tradeDate={}", record.date());
-                notify.notifyKistaAlreadyStored(record);
+                report.notifyKistaAlreadyStored(record);
             }
         }
     }

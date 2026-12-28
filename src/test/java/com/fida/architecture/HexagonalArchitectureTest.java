@@ -87,6 +87,19 @@ class HexagonalArchitectureTest {
     }
 
     @Test
+    @DisplayName("알림 포트는 application만 쓴다 — 다른 아웃바운드 어댑터는 알릴 내용을 결과로 돌려준다")
+    void only_application_uses_notification_ports() {
+        noClasses()
+                .that().resideInAPackage("com.fida.adapter..")
+                .and().resideOutsideOfPackage("com.fida.adapter.out.notify..")
+                .should().dependOnClassesThat()
+                .haveFullyQualifiedName("com.fida.application.port.output.TradeReportPort")
+                .orShould().dependOnClassesThat()
+                .haveFullyQualifiedName("com.fida.application.port.output.OperationsAlertPort")
+                .check(classes);
+    }
+
+    @Test
     @DisplayName("아웃바운드 어댑터는 application 서비스에 의존하지 않는다")
     void outbound_adapters_must_not_depend_on_application_services() {
         noClasses()

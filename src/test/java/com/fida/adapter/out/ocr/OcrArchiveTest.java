@@ -1,6 +1,5 @@
 package com.fida.adapter.out.ocr;
 
-import com.fida.application.port.output.NotifyPort;
 import com.fida.domain.model.ParsedOrder;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -20,7 +19,6 @@ import java.util.List;
 import java.util.Map;
 
 import static org.assertj.core.api.Assertions.assertThat;
-import static org.mockito.Mockito.mock;
 import static org.springframework.test.web.client.response.MockRestResponseCreators.withSuccess;
 
 @DisplayName("OcrArchive 테스트")
@@ -81,16 +79,15 @@ class OcrArchiveTest {
         assertThat(archiveAt(blocker.resolve("sub")).begin(new byte[]{1})).isNull();
         var builder = RestClient.builder();
         MockRestServiceServer server = MockRestServiceServer.bindTo(builder).build();
-        NotifyPort notifyPort = mock(NotifyPort.class);
         var properties = new GeminiProperties("k", Duration.ZERO);
         GeminiClient client = new GeminiClient(builder.build(), properties);
-        var adapter = new GeminiVisionAdapter(client, notifyPort, archiveAt(blocker.resolve("sub")), properties);
+        var adapter = new GeminiVisionAdapter(client, archiveAt(blocker.resolve("sub")), properties);
         String body = new JsonMapper().writeValueAsString(Map.of("candidates", List.of(
                 Map.of("content", Map.of("parts", List.of(Map.of("text", OcrFixtures.load("fenced-empty"))))))));
         server.expect(org.springframework.test.web.client.match.MockRestRequestMatchers.anything())
                 .andRespond(withSuccess(body, MediaType.APPLICATION_JSON));
 
-        ParsedOrder result = adapter.analyze(new byte[]{1});
+        ParsedOrder result = adapter.analyze(new byte[]{1}).order();
 
         assertThat(result.holdings()).isZero();
     }

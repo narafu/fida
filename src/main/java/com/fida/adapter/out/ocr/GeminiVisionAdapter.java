@@ -1,17 +1,16 @@
 package com.fida.adapter.out.ocr;
 
-import com.fida.application.port.output.NotifyPort;
 import com.fida.application.port.output.OcrPort;
+import com.fida.application.port.output.OcrReading;
 import com.fida.domain.exception.OcrException;
 import com.fida.domain.exception.OcrValidationException;
-import com.fida.domain.model.ParsedOrder;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Component;
 
 import java.nio.file.Path;
 
-// OCR 재시도 오케스트레이션 — 호출(GeminiClient)·파싱(GeminiResponseParser)·보정(OcrResultReconciler)을 묶는다
+// OCR 재시도 오케스트레이션 — 호출(GeminiClient)·파싱(GeminiResponseParser)·보정(OcrResultReconciler)을 묶는다. 알림 포트는 쓰지 않는다
 @Slf4j
 @Component
 @RequiredArgsConstructor
@@ -20,12 +19,11 @@ class GeminiVisionAdapter implements OcrPort {
     private static final int MAX_ATTEMPTS = 3;
 
     private final GeminiClient client; // Gemini 1회 호출
-    private final NotifyPort notifyPort; // OCR 경고 알림 (실패 알림은 TradingRunService가 보낸다)
     private final OcrArchive archive; // 회귀 자료 보관 (실패 무해)
     private final GeminiProperties properties;
 
     @Override
-    public ParsedOrder analyze(byte[] image) {
+    public OcrReading analyze(byte[] image) {
         if (image == null) {
             throw new IllegalArgumentException("OCR 대상 이미지가 없습니다");
         }
@@ -74,18 +72,17 @@ class GeminiVisionAdapter implements OcrPort {
         return result;
     }
 
-    // 전송될 결과의 경고만 알림 — 막히는 날은 KISTA에 확인할 값이 없고 사유는 실패 알림 한 건으로 나간다(버린 시도와 함께 로그에는 남는다)
-    private ParsedOrder accept(OcrResultReconciler.Result result) {
+    // 전송될 결과의 경고만 돌려준다 — 막히는 날은 사유가 실패 알림 한 건으로 나가고 경고는 로그에만 남는다. 알림은 application이 보낸다
+    private static OcrReading accept(OcrResultReconciler.Result result) {
         // 도메인 검증이 막을 결과는 그대로 넘긴다 — 여기서 던지면 진짜 원인(보유·평단 누락 등)이 금액 이상으로 가려진다
         if (!result.order().isSubmittable()) {
-            return result.order();
+            return new OcrReading(result.order(), result.warnings());
         }
         // 같은 이미지는 다시 물어도 거의 같은 답이라 바로 재요청하지 않는다 — 실행 실패로 전파해 07:20에 전체를 다시 탄다
         result.rejection().ifPresent(reason -> {
             throw new OcrValidationException(reason);
         });
-        result.warnings().forEach(notifyPort::notifyOcrWarning);
-        return result.order();
+        return new OcrReading(result.order(), result.warnings());
     }
 
     // 중단 요청(종료 등)을 받으면 남은 시도를 포기한다

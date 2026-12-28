@@ -1,6 +1,5 @@
 package com.fida.application.port.output;
 
-import com.fida.domain.model.KistaSendResult;
 import com.fida.domain.model.TradingRecord;
 
 public interface KistaPort {

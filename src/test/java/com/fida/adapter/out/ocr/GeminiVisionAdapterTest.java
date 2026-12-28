@@ -1,6 +1,5 @@
 package com.fida.adapter.out.ocr;
 
-import com.fida.application.port.output.NotifyPort;
 import com.fida.domain.exception.OcrException;
 import com.fida.domain.exception.OcrValidationException;
 import com.fida.domain.model.ParsedOrder;
@@ -32,10 +31,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.assertj.core.api.Assertions.catchThrowable;
 import static org.hamcrest.Matchers.containsString;
-import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.Mockito.mock;
-import static org.mockito.Mockito.verify;
-import static org.mockito.Mockito.verifyNoInteractions;
 import static org.springframework.test.web.client.match.MockRestRequestMatchers.content;
 import static org.springframework.test.web.client.match.MockRestRequestMatchers.header;
 import static org.springframework.test.web.client.match.MockRestRequestMatchers.requestTo;
@@ -57,21 +53,19 @@ class GeminiVisionAdapterTest {
 
     private MockRestServiceServer mockServer;
     private RestClient restClient;
-    private NotifyPort notifyPort;
     private GeminiVisionAdapter adapter;
 
     @BeforeEach
     void setUp() {
         var builder = RestClient.builder();
         mockServer = MockRestServiceServer.bindTo(builder).build();
-        notifyPort = mock(NotifyPort.class);
         restClient = builder.build();
         adapter = adapterWith(Duration.ZERO); // 테스트에서 대기 시간 제거
     }
 
     private GeminiVisionAdapter adapterWith(Duration retryDelay) {
         var properties = new GeminiProperties(API_KEY, retryDelay);
-        return new GeminiVisionAdapter(new GeminiClient(restClient, properties), notifyPort, mock(OcrArchive.class), properties);
+        return new GeminiVisionAdapter(new GeminiClient(restClient, properties), mock(OcrArchive.class), properties);
     }
 
     @Test
@@ -81,7 +75,7 @@ class GeminiVisionAdapterTest {
         mockServer.expect(requestTo(GEMINI_ENDPOINT))
                 .andRespond(withSuccess(geminiJson, MediaType.APPLICATION_JSON));
 
-        ParsedOrder result = adapter.analyze(new byte[]{1});
+        ParsedOrder result = adapter.analyze(new byte[]{1}).order();
 
         assertThat(result.buyOrders()).isEmpty();
         assertThat(result.holdings()).isZero();
@@ -154,7 +148,7 @@ class GeminiVisionAdapterTest {
         mockServer.expect(requestTo(GEMINI_ENDPOINT))
                 .andRespond(withSuccess(geminiJson, MediaType.APPLICATION_JSON));
 
-        ParsedOrder result = adapter.analyze(new byte[]{1});
+        ParsedOrder result = adapter.analyze(new byte[]{1}).order();
 
         assertThat(result.buyOrders()).isEmpty();
         assertThat(result.holdings()).isZero();
@@ -174,7 +168,6 @@ class GeminiVisionAdapterTest {
                 .isInstanceOf(OcrException.class);
 
         // 실패 알림은 TradingRunService 한 곳에서만 — OCR 어댑터는 보내지 않는다
-        verifyNoInteractions(notifyPort);
     }
 
     @Test
@@ -191,7 +184,6 @@ class GeminiVisionAdapterTest {
 
         mockServer.verify();
         // 실패 알림은 TradingRunService 한 곳에서만 — OCR 어댑터는 보내지 않는다
-        verifyNoInteractions(notifyPort);
     }
 
     @Test
@@ -203,7 +195,7 @@ class GeminiVisionAdapterTest {
         mockServer.expect(requestTo(GEMINI_ENDPOINT))
                 .andRespond(withSuccess(geminiJson, MediaType.APPLICATION_JSON));
 
-        ParsedOrder result = adapter.analyze(new byte[]{1});
+        ParsedOrder result = adapter.analyze(new byte[]{1}).order();
 
         assertThat(result.buyOrders()).isEmpty();
         mockServer.verify();
@@ -233,7 +225,6 @@ class GeminiVisionAdapterTest {
 
         mockServer.verify();
         // 실패 알림은 TradingRunService 한 곳에서만 — OCR 어댑터는 보내지 않는다
-        verifyNoInteractions(notifyPort);
     }
 
     @Test
@@ -269,11 +260,11 @@ class GeminiVisionAdapterTest {
         mockServer.expect(requestTo(GEMINI_ENDPOINT))
                 .andRespond(withSuccess(geminiJson, MediaType.APPLICATION_JSON));
 
-        ParsedOrder result = adapter.analyze(new byte[]{1});
+        var reading = adapter.analyze(new byte[]{1});
 
-        assertThat(result.currentCycleStart()).isEqualByComparingTo(new BigDecimal("10000.00"));
-        // 경고가 로그뿐 아니라 텔레그램 알림으로도 전송되는지 검증
-        verify(notifyPort).notifyOcrWarning(anyString());
+        assertThat(reading.order().currentCycleStart()).isEqualByComparingTo(new BigDecimal("10000.00"));
+        // 경고는 알림 대신 결과에 담겨 application으로 간다
+        assertThat(reading.warnings()).singleElement().asString().contains("season_start_capital");
     }
 
     @Test
@@ -301,7 +292,7 @@ class GeminiVisionAdapterTest {
         mockServer.expect(requestTo(GEMINI_ENDPOINT))
                 .andRespond(withSuccess(complete, MediaType.APPLICATION_JSON));
 
-        ParsedOrder result = adapter.analyze(new byte[]{1});
+        ParsedOrder result = adapter.analyze(new byte[]{1}).order();
 
         assertThat(result.holdings()).isEqualTo(35);
         mockServer.verify();
@@ -316,7 +307,7 @@ class GeminiVisionAdapterTest {
                     .andRespond(withSuccess(incomplete, MediaType.APPLICATION_JSON));
         }
 
-        ParsedOrder result = adapter.analyze(new byte[]{1});
+        ParsedOrder result = adapter.analyze(new byte[]{1}).order();
 
         assertThat(result.holdings()).isZero();
         assertThat(result.sellOrders()).hasSize(1);
@@ -334,7 +325,6 @@ class GeminiVisionAdapterTest {
 
         mockServer.verify(); // 1회만 호출됨
         // 실패 알림은 TradingRunService 한 곳에서만 — OCR 어댑터는 보내지 않는다
-        verifyNoInteractions(notifyPort);
     }
 
     @Test
@@ -361,7 +351,7 @@ class GeminiVisionAdapterTest {
         mockServer.expect(requestTo(GEMINI_ENDPOINT))
                 .andRespond(withSuccess(valid, MediaType.APPLICATION_JSON));
 
-        ParsedOrder result = adapter.analyze(new byte[]{1});
+        ParsedOrder result = adapter.analyze(new byte[]{1}).order();
 
         assertThat(result.currentCycleStart()).isEqualByComparingTo(new BigDecimal("14299.87"));
         mockServer.verify();
@@ -382,7 +372,6 @@ class GeminiVisionAdapterTest {
                 .hasMessageContaining("line 1");
         mockServer.verify();
         // 실패 알림은 TradingRunService 한 곳에서만 — OCR 어댑터는 보내지 않는다
-        verifyNoInteractions(notifyPort);
     }
 
     @Test
@@ -396,7 +385,7 @@ class GeminiVisionAdapterTest {
                     .andRespond(withStatus(HttpStatus.SERVICE_UNAVAILABLE));
         }
 
-        ParsedOrder result = adapter.analyze(new byte[]{1});
+        ParsedOrder result = adapter.analyze(new byte[]{1}).order();
 
         assertThat(result.sellOrders()).hasSize(1);
         mockServer.verify();
@@ -418,7 +407,7 @@ class GeminiVisionAdapterTest {
         mockServer.expect(requestTo(GEMINI_ENDPOINT))
                 .andRespond(withSuccess(geminiJson, MediaType.APPLICATION_JSON));
 
-        ParsedOrder result = adapter.analyze(new byte[]{1});
+        ParsedOrder result = adapter.analyze(new byte[]{1}).order();
 
         assertThat(result.buyOrders().get(0).price()).isEqualByComparingTo(new BigDecimal("1234.5"));
         assertThat(result.holdings()).isEqualTo(35);
@@ -432,7 +421,7 @@ class GeminiVisionAdapterTest {
         mockServer.expect(requestTo(GEMINI_ENDPOINT))
                 .andRespond(withSuccess(geminiJson, MediaType.APPLICATION_JSON));
 
-        ParsedOrder result = adapter.analyze(new byte[]{1});
+        ParsedOrder result = adapter.analyze(new byte[]{1}).order();
 
         assertThat(result.holdings()).isEqualTo(12);
         mockServer.verify();
@@ -446,7 +435,7 @@ class GeminiVisionAdapterTest {
         mockServer.expect(requestTo(GEMINI_ENDPOINT))
                 .andRespond(withSuccess(envelope("order-tables-sell-only-regression"), MediaType.APPLICATION_JSON));
 
-        ParsedOrder result = adapter.analyze(new byte[]{1});
+        ParsedOrder result = adapter.analyze(new byte[]{1}).order();
 
         assertThat(result.sellOrders()).hasSize(3);
         mockServer.verify(); // 정확히 2회 호출
@@ -466,7 +455,6 @@ class GeminiVisionAdapterTest {
 
         mockServer.verify();
         // 실패 알림은 TradingRunService 한 곳에서만 — OCR 어댑터는 보내지 않는다
-        verifyNoInteractions(notifyPort);
     }
 
     @Test
@@ -508,7 +496,7 @@ class GeminiVisionAdapterTest {
                 withSuccess(envelope("sell-holdings-missing-second"), MediaType.APPLICATION_JSON),
                 withSuccess(envelope("invalid-comma"), MediaType.APPLICATION_JSON));
 
-        var result = adapter.analyze(new byte[]{1});
+        var result = adapter.analyze(new byte[]{1}).order();
 
         assertThat(result.sellOrders()).singleElement()
                 .satisfies(order -> assertThat(order.price()).isEqualByComparingTo("153.10"));
@@ -524,7 +512,7 @@ class GeminiVisionAdapterTest {
                 withSuccess(envelope("order-tables-duplicate-buy"), MediaType.APPLICATION_JSON),
                 withSuccess(envelope("sell-holdings-present"), MediaType.APPLICATION_JSON));
 
-        assertThat(adapter.analyze(new byte[]{1}).holdings()).isEqualTo(35);
+        assertThat(adapter.analyze(new byte[]{1}).order().holdings()).isEqualTo(35);
         mockServer.verify();
     }
 
@@ -538,7 +526,6 @@ class GeminiVisionAdapterTest {
                 .hasMessageStartingWith("OCR 결과 검증 실패(알림·KISTA 전송 보류): OCR current_cycle_start 이상치 의심: current_cycle_start=143467.67");
 
         mockServer.verify();
-        verifyNoInteractions(notifyPort); // 사유는 실패 알림 한 건으로 나간다
     }
 
     @Test
@@ -548,7 +535,7 @@ class GeminiVisionAdapterTest {
             expectResponses(withSuccess(envelope("cycle-start-implausible-sell-without-holdings"), MediaType.APPLICATION_JSON));
         }
 
-        var order = adapter.analyze(new byte[]{1});
+        var order = adapter.analyze(new byte[]{1}).order();
 
         assertThatThrownBy(order::requireSubmittable).hasMessageContaining("holdings=0인데 SELL");
     }
@@ -569,7 +556,6 @@ class GeminiVisionAdapterTest {
                 .hasMessageContaining("보유 수량").hasMessageContaining(evidence);
 
         mockServer.verify();
-        verifyNoInteractions(notifyPort);
     }
 
     @Test
@@ -580,7 +566,7 @@ class GeminiVisionAdapterTest {
         expectResponses(withSuccess(envelopeText(zero), MediaType.APPLICATION_JSON),
                 withSuccess(envelopeText(complete), MediaType.APPLICATION_JSON));
 
-        assertThat(adapter.analyze(new byte[]{1}).holdings()).isEqualTo(91);
+        assertThat(adapter.analyze(new byte[]{1}).order().holdings()).isEqualTo(91);
         mockServer.verify();
     }
 
@@ -591,12 +577,12 @@ class GeminiVisionAdapterTest {
         // 잔금 13533.60 = 현사이클 시작 14533.60 + 실현수익 -1000 — 주식으로 들고 있는 돈이 없다
         expectResponses(withSuccess(envelopeText(zeroHoldings(avgPrice, "13533.60")), MediaType.APPLICATION_JSON));
 
-        var order = adapter.analyze(new byte[]{1});
+        var reading = adapter.analyze(new byte[]{1});
 
-        assertThat(order.holdings()).isZero();
-        order.requireSubmittable();
+        assertThat(reading.order().holdings()).isZero();
+        reading.order().requireSubmittable();
         mockServer.verify();
-        verifyNoInteractions(notifyPort);
+        assertThat(reading.warnings()).isEmpty();
     }
 
     @ParameterizedTest
@@ -614,7 +600,6 @@ class GeminiVisionAdapterTest {
         assertThatThrownBy(() -> adapter.analyze(new byte[]{1}))
                 .isInstanceOf(OcrValidationException.class).hasMessageContaining("보유 수량");
         mockServer.verify();
-        verifyNoInteractions(notifyPort);
     }
 
     @Test
@@ -636,10 +621,10 @@ class GeminiVisionAdapterTest {
         String noAvgPrice = OcrFixtures.load("cycle-start-basis-without-avg-price").replace("14533.60", cycleStart);
         expectResponses(withSuccess(envelopeText(withRealizedPnl(noAvgPrice)), MediaType.APPLICATION_JSON));
 
-        var order = adapter.analyze(new byte[]{1});
+        var order = adapter.analyze(new byte[]{1}).order();
 
+        // 경고를 보내지 않는 쪽은 TradingPipeline이 검증에 걸린 결과의 경고를 알리지 않는 것으로 지킨다
         assertThatThrownBy(order::requireSubmittable).hasMessageContaining("평단");
-        verifyNoInteractions(notifyPort); // 보내지 않은 값을 KISTA에서 확인하라고 알리지 않는다
     }
 
     // 현사이클 시작 14533.60, 실현수익 -1000에 보유 0으로 읽힌 응답

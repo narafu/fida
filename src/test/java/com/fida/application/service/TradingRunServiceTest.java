@@ -1,7 +1,7 @@
 package com.fida.application.service;
 
 import com.fida.application.port.output.HeartbeatPort;
-import com.fida.application.port.output.NotifyPort;
+import com.fida.application.port.output.OperationsAlertPort;
 import com.fida.domain.exception.RunInProgressException;
 import com.fida.domain.exception.ScraperException;
 import org.junit.jupiter.api.DisplayName;
@@ -30,7 +30,7 @@ import static org.mockito.Mockito.verifyNoInteractions;
 class TradingRunServiceTest {
 
     private final TradingPipeline pipeline = mock(TradingPipeline.class);
-    private final NotifyPort notify = mock(NotifyPort.class);
+    private final OperationsAlertPort notify = mock(OperationsAlertPort.class);
     private final HeartbeatPort heartbeat = mock(HeartbeatPort.class);
     private final TradingRunService service = new TradingRunService(pipeline, notify, heartbeat);
 

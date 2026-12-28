@@ -1,7 +1,6 @@
 package com.fida.application.port.output;
 
-import com.fida.domain.model.ParsedOrder;
-
 public interface OcrPort {
-    ParsedOrder analyze(byte[] image);
+    // 매매표 이미지 1장을 판독한다 — 판독 자체가 실패하면 OcrException
+    OcrReading analyze(byte[] image);
 }
