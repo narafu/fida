@@ -15,7 +15,6 @@ import org.springframework.http.MediaType;
 import org.springframework.test.json.JsonCompareMode;
 import org.springframework.test.web.client.MockRestServiceServer;
 import org.springframework.test.web.client.ResponseCreator;
-import org.springframework.web.client.HttpServerErrorException;
 import org.springframework.web.client.RestClient;
 import tools.jackson.databind.json.JsonMapper;
 
@@ -35,6 +34,7 @@ import static org.mockito.Mockito.mock;
 import static org.springframework.test.web.client.match.MockRestRequestMatchers.content;
 import static org.springframework.test.web.client.match.MockRestRequestMatchers.header;
 import static org.springframework.test.web.client.match.MockRestRequestMatchers.requestTo;
+import static org.springframework.test.web.client.response.MockRestResponseCreators.withRawStatus;
 import static org.springframework.test.web.client.response.MockRestResponseCreators.withStatus;
 import static org.springframework.test.web.client.response.MockRestResponseCreators.withSuccess;
 
@@ -281,6 +281,39 @@ class GeminiVisionAdapterTest {
         var failure = catchThrowable(() -> adapter.analyze(new byte[]{1}));
 
         assertThat(failure).hasMessage("Gemini API 한도 초과 (429)").hasNoCause();
+    }
+
+    @Test
+    @DisplayName("500을 3번 받아 실패하면 마지막 상태 코드로 알리고 응답 본문을 담은 원래 예외를 붙이지 않는다")
+    void analyze_500_exhausted_failure_has_no_cause() {
+        for (int i = 0; i < 3; i++) {
+            mockServer.expect(requestTo(GEMINI_ENDPOINT))
+                    .andRespond(withStatus(HttpStatus.INTERNAL_SERVER_ERROR).body("internal error for key " + API_KEY));
+        }
+
+        var failure = catchThrowable(() -> adapter.analyze(new byte[]{1}));
+
+        assertThat(failure).isInstanceOf(OcrException.class)
+                .hasMessage("Gemini API 500 오류 3회 재시도 후 실패")
+                .hasNoCause();
+        mockServer.verify();
+    }
+
+    @ParameterizedTest
+    @ValueSource(ints = {501, 599}) // 일시 오류가 아닌 5xx, 표준이 아닌 상태 코드
+    @DisplayName("일시 오류가 아닌 5xx와 표준이 아닌 상태 코드는 1번만 호출하고 상태 숫자만 남긴다 — 본문·원래 예외는 붙이지 않는다")
+    void analyze_non_transient_status_failure_has_no_body_or_cause(int status) {
+        mockServer.expect(requestTo(GEMINI_ENDPOINT))
+                .andRespond(withRawStatus(status).body("server said key " + API_KEY));
+
+        var failure = catchThrowable(() -> adapter.analyze(new byte[]{1}));
+
+        assertThat(failure).isInstanceOf(OcrException.class)
+                .isNotInstanceOf(RetryableOcrException.class)
+                .hasMessage("Gemini API 오류: " + status)
+                .hasNoCause();
+        assertThat(failure.getMessage()).doesNotStartWith("Gemini API 통신 오류");
+        mockServer.verify(); // 1회만 호출됨
     }
 
     @Test
@@ -568,7 +601,7 @@ class GeminiVisionAdapterTest {
                 withSuccess(envelope("order-tables-duplicate-buy"), MediaType.APPLICATION_JSON), withStatus(HttpStatus.SERVICE_UNAVAILABLE));
         assertThatThrownBy(() -> adapter.analyze(new byte[]{1}))
                 .hasMessage("Gemini API 503 오류 3회 재시도 후 실패")
-                .hasCauseInstanceOf(HttpServerErrorException.ServiceUnavailable.class);
+                .hasNoCause();
     }
 
     @Test
