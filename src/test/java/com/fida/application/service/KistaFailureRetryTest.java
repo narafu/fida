@@ -50,9 +50,6 @@ class KistaFailureRetryTest {
     // 포트 목 — 외부 연동 없이 파이프라인 흐름만 검증
     private final ScraperPort scraper = mock(ScraperPort.class);
     private final OcrPort ocr = mock(OcrPort.class);
-    // 매매 보고와 운영 알림을 한 목으로 — 텔레그램 어댑터가 두 포트를 함께 구현하는 것과 같다
-    interface Notifier extends TradeReportPort, OperationsAlertPort {}
-
     private final Notifier notify = mock(Notifier.class);
     private final KistaPort kista = mock(KistaPort.class);
     private final HeartbeatPort heartbeat = mock(HeartbeatPort.class);
@@ -206,4 +203,7 @@ class KistaFailureRetryTest {
     private static OcrReading reading(ParsedOrder order) {
         return new OcrReading(order, List.of());
     }
+
+    // 매매 보고와 운영 알림을 한 목으로 — 텔레그램 어댑터가 두 포트를 함께 구현하는 것과 같다
+    interface Notifier extends TradeReportPort, OperationsAlertPort {}
 }
