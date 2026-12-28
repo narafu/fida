@@ -7,9 +7,9 @@ import lombok.extern.slf4j.Slf4j;
 import org.springframework.http.MediaType;
 import org.springframework.stereotype.Component;
 import org.springframework.web.client.HttpClientErrorException;
-import org.springframework.web.client.HttpServerErrorException;
 import org.springframework.web.client.RestClient;
 import org.springframework.web.client.RestClientException;
+import org.springframework.web.client.RestClientResponseException;
 
 import java.io.IOException;
 import java.io.InputStream;
@@ -68,12 +68,14 @@ class GeminiClient {
             // 원래 예외는 cause로 붙이지 않는다 — 429와 같은 이유
             String body = excerpt(maskSecrets(e.getResponseBodyAsString()));
             throw new OcrException("Gemini 요청 거부: " + e.getStatusCode().value() + (body.isEmpty() ? "" : " " + body));
-        } catch (HttpServerErrorException e) {
+        } catch (RestClientResponseException e) {
+            // 5xx와 표준이 아닌 상태 코드 — 원래 예외는 cause로 붙이지 않고(429와 같은 이유) 가린 본문 앞부분은 로그에만 남긴다
             int status = e.getStatusCode().value();
+            log.warn("Gemini API 오류 응답 {}: {}", status, excerpt(maskSecrets(e.getResponseBodyAsString())));
             if (TRANSIENT_STATUSES.contains(status)) {
-                throw new GeminiUnavailableException(status, e);
+                throw new GeminiUnavailableException(status);
             }
-            throw new OcrException("Gemini API 오류: " + e.getStatusCode(), e);
+            throw new OcrException("Gemini API 오류: " + status);
         } catch (RestClientException e) {
             // 네트워크 등 통신 오류: 즉시 실패. 실패 알림에 원인이 보이도록 메시지에 포함 (API 키는 헤더라 노출 없음)
             throw new OcrException("Gemini API 통신 오류: " + e.getMessage(), e);
