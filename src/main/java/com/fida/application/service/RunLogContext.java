@@ -8,8 +8,8 @@ import java.util.UUID;
 // 스케줄 스레드는 다시 쓰이므로 실행이 끝나면 반드시 지운다
 final class RunLogContext {
 
-    static final String RUN_ID = "runId";
-    static final String TRIGGER = "trigger";
+    static final String RUN_ID = "runId"; // MDC 키 — logging.pattern.correlation의 %X{runId}와 같은 이름
+    static final String TRIGGER = "trigger"; // MDC 키 — logging.pattern.correlation의 %X{trigger}와 같은 이름
 
     private RunLogContext() {}
 
