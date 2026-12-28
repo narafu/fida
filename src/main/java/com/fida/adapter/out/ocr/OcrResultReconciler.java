@@ -72,7 +72,7 @@ final class OcrResultReconciler {
 
         ParsedOrder order = new ParsedOrder(buyOrders, sellOrders, currentCycleStart,
                 resolveCurrentCycleRealizedPnl(raw, warnings), avgPrice, holdings);
-        // holdings=0 & sell 존재 시 OCR 오파싱 가능성 — 원문은 GeminiResponseParser가 INFO로 남김
+        // holdings=0 & sell 존재 시 OCR 오파싱 가능성 — 원시 응답은 OcrArchive(response-N.txt)에 남는다
         if (order.hasSellWithoutHoldings()) {
             log.warn("holdings=0 인데 SELL 주문 존재 — 원시 결과: {}", raw);
         }

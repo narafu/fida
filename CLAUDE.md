@@ -44,6 +44,7 @@ bash gradlew spotlessApply                                                    # 
 bash gradlew bootRun                                                          # 로컬 실행 — local 프로필·.env·localhost:3000 사이드카, 스케줄러 꺼짐
 curl -X POST http://localhost:7070/api/fida/orders                            # 로컬 전체 실행 — .env의 텔레그램·KISTA로 실제 전송된다
 scripts/rerun.sh                                                              # 운영 수동 재실행(확인 후 실행)
+OCR_REPLAY_DIR=... GEMINI_API_KEY=... bash gradlew ocrReplay -i               # 보관 이미지 재생 비교 (src/replay, 수동 실행)
 ```
 
 ## Architecture
@@ -52,7 +53,7 @@ Hexagonal Architecture — ArchUnit 테스트로 의존성 방향(`adapter → a
 
 ```
 domain/model/         ← 외부 의존성 0 (Spring 어노테이션 금지), record 사용
-application/port/     ← input(UseCase) / output(외부 연동 *Port)
+application/port/     ← input(UseCase) / output(외부 연동 *Port, 포트 결과 타입 OcrReading·KistaSendResult). 알림은 TradeReportPort(매매 보고)·OperationsAlertPort(실패·경고)로 나뉜다
 application/service/  ← TradingRunService(UseCase: 동시 실행 차단·실패 알림·heartbeat), TradingPipeline(단계 순서·재시도 범위). adapter 직접 참조 금지
 adapter/in/           ← schedule(FandingScheduler), web(FidaOrderController 등)
 adapter/out/          ← scraper, ocr, notify, kista, heartbeat (서로 직접 의존 금지 — 포트 경유)
@@ -69,7 +70,8 @@ playwright-server/    ← Node.js 사이드카 (Java로 이식 금지)
 - DB 없음 (JPA/DataSource 추가 금지), HTTP는 RestClient 전용 (RestTemplate·WebClient 금지 — RestTemplate은 Spring Framework 7.1에서 제거 예정). 빈은 `RestClientConfig`의 `restClient`(공용, read 120s)·`scraperRestClient`(스크래핑, read 180s)이고 필드명으로 골라 주입
 - 스케줄 화~토 07:00 KST (`cron = "0 0 7 * * TUE-SAT"`, 변경 금지). 정식 실행 경로는 OCI 상시 서버의 `FandingScheduler`
 - KISTA 전송 실패도 실행 실패다 — `KistaException`으로 전파해 07:20 재시도를 탄다 (삼키면 재시도가 돌지 않아 그날 주문이 빠진다, 2026-12 수정). OCR 결과 검증 실패(`OcrValidationException`)는 OCR 직후 매매 알림·KISTA 전송을 모두 막고(일부만 반영된 상태를 남기지 않음), KISTA 실패와 구분하되 똑같이 재시도를 탄다
-- 실패 알림은 `TradingRunService` 한 곳에서만 보낸다(스케줄·재시도·수동 공통). 스케줄러·웹·파이프라인 단계·어댑터에 실패 알림을 추가하지 않는다
+- 실패 알림은 `TradingRunService` 한 곳에서만 보낸다(스케줄·재시도·수동 공통). 스케줄러·웹·파이프라인 단계·어댑터에 실패 알림을 추가하지 않는다. OCR 판독 경고도 어댑터가 보내지 않고 `OcrReading`으로 돌려주면 `TradingPipeline`이 검증을 통과한 결과에만 한 알림으로 묶어 보낸다(ArchUnit이 알림 포트를 쓰는 어댑터를 막는다)
+- 도메인 예외는 `sealed FidaException` 아래에 둔다. 새 실패 종류를 더하면 `GlobalExceptionHandler`의 switch가 컴파일되지 않으니 상태 코드를 함께 정한다
 - 실행은 한 번에 하나다: 진행 중에 또 실행하면 수동은 409(텔레그램 알림 없음), 07:00 실행은 실패로 알리고 07:20 재시도. 07:20 재시도는 그날의 마지막 자동 실행이라 거절하지 않고 앞 실행이 끝나기를 기다린다(최대 5분 — 배포 금지 창 07:45 안에 끝나도록). 겹치면 매매 알림이 중복되고 재시도 상태를 서로 덮어쓴다
 - Gemini 모델 `gemini-3.8-flash` (2026-12-13 보관 이미지 21건 재생 비교로 선택, `fable-review/findings/06`). 바꾸려면 같은 재생 비교를 다시 돌린 뒤
 - 기록은 텔레그램 매매 알림과 KISTA 두 곳뿐이다 (Google Sheets는 2026-12-19 사용자 결정으로 제거 — 되살리지 않는다)
