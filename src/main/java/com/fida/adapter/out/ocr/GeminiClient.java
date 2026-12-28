@@ -60,12 +60,14 @@ class GeminiClient {
                     .body(GeminiResponse.class);
         } catch (HttpClientErrorException.TooManyRequests e) {
             // 유료 키의 분당 한도·지출 한도 초과나 선불 잔액 소진 — 네트워크 장애가 아니므로 원인을 명확히 노출
+            // 원래 예외는 cause로 붙이지 않는다 — 그 메시지에 가리지 않은 응답 본문이 들어 있어 실패 로그의 Caused by로 남는다
             log.warn("Gemini API 한도 초과 (429): {}", maskSecrets(e.getResponseBodyAsString()));
-            throw new OcrException("Gemini API 한도 초과 (429)", e);
+            throw new OcrException("Gemini API 한도 초과 (429)");
         } catch (HttpClientErrorException e) {
-            // 요청 자체가 거부됨(키·이미지·요청 형식) — 다시 보내도 같아 재시도하지 않고, 사유를 알 수 있게 본문 앞부분을 남긴다
+            // 요청 자체가 거부됨(키·이미지·요청 형식) — 다시 보내도 같아 재시도하지 않고, 사유를 알 수 있게 가린 본문 앞부분을 남긴다
+            // 원래 예외는 cause로 붙이지 않는다 — 429와 같은 이유
             String body = excerpt(maskSecrets(e.getResponseBodyAsString()));
-            throw new OcrException("Gemini 요청 거부: " + e.getStatusCode().value() + (body.isEmpty() ? "" : " " + body), e);
+            throw new OcrException("Gemini 요청 거부: " + e.getStatusCode().value() + (body.isEmpty() ? "" : " " + body));
         } catch (HttpServerErrorException e) {
             int status = e.getStatusCode().value();
             if (TRANSIENT_STATUSES.contains(status)) {

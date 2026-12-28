@@ -269,6 +269,18 @@ class GeminiVisionAdapterTest {
         if (padding == 0) {
             assertThat(failure.getMessage()).contains("key *** is invalid, api_key: ***");
         }
+        assertThat(failure.getCause()).isNull(); // 원래 예외 메시지에는 가리지 않은 본문이 있어 실패 로그로 새지 않게 붙이지 않는다
+    }
+
+    @Test
+    @DisplayName("429 실패도 가리지 않은 응답 본문을 담은 원래 예외를 cause로 붙이지 않는다")
+    void analyze_429_failure_has_no_unmasked_cause() {
+        mockServer.expect(requestTo(GEMINI_ENDPOINT))
+                .andRespond(withStatus(HttpStatus.TOO_MANY_REQUESTS).body("quota for key " + API_KEY));
+
+        var failure = catchThrowable(() -> adapter.analyze(new byte[]{1}));
+
+        assertThat(failure).hasMessage("Gemini API 한도 초과 (429)").hasNoCause();
     }
 
     @Test
