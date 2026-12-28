@@ -2,8 +2,13 @@
 const { setTimeout: sleep } = require('node:timers/promises');
 const { trackImageResponses, readOriginalImages } = require('./post-images');
 const { CODES, ScrapeError } = require('./scrape-error');
+const { waitQuietly } = require('./page-wait');
 
 const POST_SETTLE_MS = 1000; // 네트워크가 잠잠해진 뒤 본문 렌더링을 기다리는 시간
+const BODY_IMAGE_EXTRA_WAIT_MS = 10000; // 본문 이미지가 아직 없을 때 나타나기를, 이어서 네트워크가 조용해지기를 각각 더 기다리는 한도
+const NETWORK_IDLE_MS = 1000; // 이만큼 요청이 없으면 조용해진 것으로 본다
+// findBodyImages가 찾는 두 위치 — 어느 쪽이든 나타나면 다시 찾는다
+const BODY_IMAGE_SELECTOR = 'img.fd-editor-image, .tiptap.ProseMirror img, .fd-editor__content img';
 
 async function readPost(browser, page, url, log) {
   log('STEP 4: 게시글 접속');
@@ -16,7 +21,7 @@ async function readPost(browser, page, url, log) {
   const postDate = parsePostDate(await readRawDate(page));
   log(`STEP 4: 제목="${postTitle}", 날짜=${postDate}`);
 
-  const imgHandles = await findBodyImages(page);
+  const imgHandles = await findBodyImagesPatiently(page, log);
   log(`STEP 4: 이미지 ${imgHandles.length}개 발견`);
 
   // 요소 스크린샷 대신 페이지가 받은 원본 응답을 쓴다 — 고정 헤더·팝업 겹침, 레이아웃 변화와 무관 (post-images.js)
@@ -60,4 +65,18 @@ async function findBodyImages(page) {
   return imgs;
 }
 
-module.exports = { readPost, parsePostDate, findBodyImages }; // parsePostDate·findBodyImages는 단위 테스트용
+// 본문이 늦게 그려진 날 — 이미지가 없으면 나타나기를, 이어서 늦게 붙는 이미지까지 받도록 네트워크가 조용해지기를 기다린 뒤 다시 찾는다
+// 그래도 없으면 findBodyImages가 POST_IMAGE_NOT_FOUND로 실패한다
+async function findBodyImagesPatiently(page, log = () => {}, extraWaitMs = BODY_IMAGE_EXTRA_WAIT_MS) {
+  try {
+    return await findBodyImages(page);
+  } catch (e) {
+    if (e.code !== CODES.POST_IMAGE_NOT_FOUND || extraWaitMs <= 0) throw e;
+  }
+  log(`STEP 4: 본문 이미지가 아직 없어 최대 ${extraWaitMs * 2}ms 더 기다림`);
+  await waitQuietly(() => page.waitForSelector(BODY_IMAGE_SELECTOR, { timeout: extraWaitMs }));
+  await waitQuietly(() => page.waitForNetworkIdle({ idleTime: NETWORK_IDLE_MS, timeout: extraWaitMs }));
+  return findBodyImages(page);
+}
+
+module.exports = { readPost, parsePostDate, findBodyImages, findBodyImagesPatiently }; // readPost 외에는 단위 테스트용

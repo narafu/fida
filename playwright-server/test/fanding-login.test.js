@@ -26,3 +26,36 @@ test('login은 로그인 버튼이 남아 있으면 LOGIN_FAILED로 실패한다
   await assert.rejects(login(fakePage(false), credentials, 0),
     { code: 'LOGIN_FAILED', message: '로그인 실패: 자격증명을 확인하세요.' });
 });
+
+// 로그인 버튼이 buttonChecks번째 확인까지 남아 있는 가짜 페이지 — 추가 대기 호출을 기록한다
+const slowPage = (buttonChecks, waitFails = false) => {
+  let checks = 0;
+  const waits = [];
+  return {
+    waits,
+    goto: async () => {}, click: async () => {}, waitForSelector: async () => {}, type: async () => {},
+    $: async () => (++checks <= buttonChecks ? {} : null),
+    waitForFunction: async (_fn, options) => {
+      waits.push(options.timeout);
+      if (waitFails) throw new Error('Waiting failed: 5ms exceeded');
+    },
+  };
+};
+
+test('login은 로그인 버튼이 바로 사라졌으면 더 기다리지 않는다', async () => {
+  const page = slowPage(0);
+  await login(page, credentials, 0, 5);
+  assert.deepEqual(page.waits, []);
+});
+
+test('login은 로그인 버튼이 늦게 사라지면 더 기다린 뒤 성공한다', async () => {
+  const page = slowPage(1);
+  await login(page, credentials, 0, 5);
+  assert.deepEqual(page.waits, [5]);
+});
+
+test('login은 더 기다려도 로그인 버튼이 남으면 같은 LOGIN_FAILED로 실패한다', async () => {
+  const page = slowPage(Infinity, true);
+  await assert.rejects(login(page, credentials, 0, 5), { code: 'LOGIN_FAILED' });
+  assert.deepEqual(page.waits, [5]);
+});
