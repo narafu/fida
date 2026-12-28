@@ -1,0 +1,6 @@
+// 의존성 검사(dependency-check.yml) 전용 — 빌드에는 잠금을 두지 않고, 검사 때만 해석 결과를 gradle.lockfile로 적어 osv-scanner가 읽게 한다
+allprojects {
+    dependencyLocking {
+        lockAllConfigurations()
+    }
+}
