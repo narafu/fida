@@ -35,7 +35,6 @@ import static org.mockito.Mockito.mock;
 import static org.springframework.test.web.client.match.MockRestRequestMatchers.content;
 import static org.springframework.test.web.client.match.MockRestRequestMatchers.header;
 import static org.springframework.test.web.client.match.MockRestRequestMatchers.requestTo;
-import static org.springframework.test.web.client.response.MockRestResponseCreators.withServerError;
 import static org.springframework.test.web.client.response.MockRestResponseCreators.withStatus;
 import static org.springframework.test.web.client.response.MockRestResponseCreators.withSuccess;
 
@@ -201,6 +200,77 @@ class GeminiVisionAdapterTest {
         mockServer.verify();
     }
 
+    @ParameterizedTest
+    @ValueSource(ints = {500, 502, 504})
+    @DisplayName("500·502·504도 503처럼 다시 요청하고, 회복되면 정상 결과를 반환한다")
+    void analyze_retries_transient_server_errors(int status) {
+        expectResponses(withStatus(HttpStatus.valueOf(status)),
+                withSuccess(envelope("empty-holdings-zero"), MediaType.APPLICATION_JSON));
+
+        assertThat(adapter.analyze(new byte[]{1}).order().buyOrders()).isEmpty();
+        mockServer.verify();
+    }
+
+    @Test
+    @DisplayName("일시 서버 오류로 3회를 다 쓰면 마지막 상태 코드로 실패를 알린다")
+    void analyze_reports_last_transient_status_when_exhausted() {
+        expectResponses(withStatus(HttpStatus.SERVICE_UNAVAILABLE), withStatus(HttpStatus.SERVICE_UNAVAILABLE),
+                withStatus(HttpStatus.BAD_GATEWAY));
+
+        assertThatThrownBy(() -> adapter.analyze(new byte[]{1}))
+                .isInstanceOf(OcrException.class)
+                .hasMessage("Gemini API 502 오류 3회 재시도 후 실패");
+        mockServer.verify();
+    }
+
+    @Test
+    @DisplayName("429 외 4xx는 재시도 없이 요청 거부로 실패하고 응답 본문 앞부분을 사유로 남긴다")
+    void analyze_reports_rejected_request_with_body_excerpt() {
+        String body = "{\"error\":{\"code\":400,\"message\":\"Unable to process input image.\"}}";
+        mockServer.expect(requestTo(GEMINI_ENDPOINT))
+                .andRespond(withStatus(HttpStatus.BAD_REQUEST).contentType(MediaType.APPLICATION_JSON).body(body));
+
+        assertThatThrownBy(() -> adapter.analyze(new byte[]{1}))
+                .isInstanceOf(OcrException.class)
+                .isNotInstanceOf(RetryableOcrException.class)
+                .hasMessage("Gemini 요청 거부: 400 " + body);
+        mockServer.verify(); // 1회만 호출됨
+    }
+
+    @Test
+    @DisplayName("요청 거부 사유는 200자까지만 남긴다")
+    void analyze_truncates_rejected_request_body() {
+        mockServer.expect(requestTo(GEMINI_ENDPOINT))
+                .andRespond(withStatus(HttpStatus.FORBIDDEN).body("x".repeat(500)));
+
+        var failure = catchThrowable(() -> adapter.analyze(new byte[]{1}));
+
+        assertThat(failure).hasMessage("Gemini 요청 거부: 403 " + "x".repeat(200));
+    }
+
+    @ParameterizedTest
+    @ValueSource(ints = {0, 186}) // 본문 앞, 키 앞 10자가 200자 안에 들어오는 경계
+    @DisplayName("요청 거부 사유에 설정된 API 키와 api_key 값이 나오면 자르기 전에 가린다")
+    void analyze_masks_api_key_in_rejected_request_body(int padding) {
+        String fakeKey = "AIzaFakeKeyForMaskingTest0123456789";
+        var properties = new GeminiProperties(fakeKey, Duration.ZERO);
+        var maskingAdapter = new GeminiVisionAdapter(new GeminiClient(restClient, properties), mock(OcrArchive.class), properties);
+        String body = "x".repeat(padding) + "key " + fakeKey + " is invalid, api_key: other-secret-value";
+        mockServer.expect(requestTo(GEMINI_ENDPOINT))
+                .andRespond(withStatus(HttpStatus.BAD_REQUEST).body(body));
+
+        var failure = catchThrowable(() -> maskingAdapter.analyze(new byte[]{1}));
+
+        assertThat(failure).isInstanceOf(OcrException.class);
+        assertThat(failure.getMessage())
+                .startsWith("Gemini 요청 거부: 400 ")
+                .doesNotContain(fakeKey.substring(0, 6))
+                .doesNotContain("other-secret");
+        if (padding == 0) {
+            assertThat(failure.getMessage()).contains("key *** is invalid, api_key: ***");
+        }
+    }
+
     @Test
     @DisplayName("429 할당량 초과는 통신 오류가 아니라 한도 초과로 분류한다")
     void analyze_classifies_429_quota_exceeded() {
@@ -315,10 +385,10 @@ class GeminiVisionAdapterTest {
     }
 
     @Test
-    @DisplayName("503 외 서버 오류는 재시도 없이 즉시 실패한다")
-    void analyze_fails_immediately_on_non_503_error() {
+    @DisplayName("일시 오류가 아닌 서버 오류는 재시도 없이 즉시 실패한다")
+    void analyze_fails_immediately_on_non_transient_server_error() {
         mockServer.expect(requestTo(GEMINI_ENDPOINT))
-                .andRespond(withServerError()); // 500
+                .andRespond(withStatus(HttpStatus.NOT_IMPLEMENTED)); // 501 — 500은 일시 오류로 재요청한다
 
         assertThatThrownBy(() -> adapter.analyze(new byte[]{1}))
                 .isInstanceOf(OcrException.class);

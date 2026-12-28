@@ -18,6 +18,8 @@ import java.nio.charset.StandardCharsets;
 import java.util.HexFormat;
 import java.util.List;
 import java.util.Objects;
+import java.util.Set;
+import java.util.regex.Pattern;
 
 // Gemini generateContent 1회 호출 — 재시도 판단은 호출자(GeminiVisionAdapter) 몫
 @Slf4j
@@ -32,10 +34,17 @@ class GeminiClient {
     // 바꾸려면 보관 이미지 재생 비교(OcrReplayRunner)를 먼저 돌린다 — 테스트가 내용을 해시로 고정한다
     static final String PROMPT = loadPrompt("/ocr/gemini-prompt.txt");
 
+    // 잠시 뒤 회복될 수 있는 서버 오류 — 60초 뒤 다시 요청한다. 그 밖의 5xx는 즉시 실패
+    private static final Set<Integer> TRANSIENT_STATUSES = Set.of(500, 502, 503, 504);
+    // 거부 사유로 남길 응답 본문 길이 — 텔레그램 실패 알림이 180자에서 자르므로 길게 두지 않는다
+    private static final int BODY_EXCERPT_LENGTH = 200;
+    // 오류 본문의 "api_key: 값" 형태 — 따옴표 유무와 상관없이 값만 가린다
+    private static final Pattern API_KEY_FIELD = Pattern.compile("(?i)(api_key\"?\\s*:\\s*\"?)[^\\s\",}\\]]+");
+
     private final RestClient restClient; // Gemini HTTP 호출 (공용 빈 RestClientConfig)
     private final GeminiProperties properties;
 
-    // 응답 텍스트 반환. 503은 GeminiUnavailableException(재시도 대상), 그 외 오류는 재시도하지 않는 OcrException — 실패 알림은 TradingRunService가 보낸다
+    // 응답 텍스트 반환. 500·502·503·504는 GeminiUnavailableException(재시도 대상), 그 외 오류는 재시도하지 않는 OcrException — 실패 알림은 TradingRunService가 보낸다
     String generate(byte[] image) {
         // Gemini 400 "Unable to process input image" 진단용 — 실제 전송 바이트 크기·헤더 확인
         logImageDiagnostics(image);
@@ -51,11 +60,17 @@ class GeminiClient {
                     .body(GeminiResponse.class);
         } catch (HttpClientErrorException.TooManyRequests e) {
             // 유료 키의 분당 한도·지출 한도 초과나 선불 잔액 소진 — 네트워크 장애가 아니므로 원인을 명확히 노출
-            log.warn("Gemini API 한도 초과 (429): {}", e.getResponseBodyAsString());
+            log.warn("Gemini API 한도 초과 (429): {}", maskSecrets(e.getResponseBodyAsString()));
             throw new OcrException("Gemini API 한도 초과 (429)", e);
-        } catch (HttpServerErrorException.ServiceUnavailable e) {
-            throw new GeminiUnavailableException(e);
+        } catch (HttpClientErrorException e) {
+            // 요청 자체가 거부됨(키·이미지·요청 형식) — 다시 보내도 같아 재시도하지 않고, 사유를 알 수 있게 본문 앞부분을 남긴다
+            String body = excerpt(maskSecrets(e.getResponseBodyAsString()));
+            throw new OcrException("Gemini 요청 거부: " + e.getStatusCode().value() + (body.isEmpty() ? "" : " " + body), e);
         } catch (HttpServerErrorException e) {
+            int status = e.getStatusCode().value();
+            if (TRANSIENT_STATUSES.contains(status)) {
+                throw new GeminiUnavailableException(status, e);
+            }
             throw new OcrException("Gemini API 오류: " + e.getStatusCode(), e);
         } catch (RestClientException e) {
             // 네트워크 등 통신 오류: 즉시 실패. 실패 알림에 원인이 보이도록 메시지에 포함 (API 키는 헤더라 노출 없음)
@@ -67,6 +82,20 @@ class GeminiClient {
             throw new OcrException("Gemini 응답 텍스트 없음");
         }
         return text;
+    }
+
+    // 오류 본문에 키가 되돌아와도 로그·실패 알림에 남지 않게 가린다 — 자르기 전에 가려야 잘린 키 조각도 남지 않는다
+    private String maskSecrets(String body) {
+        if (body == null) {
+            return "";
+        }
+        String masked = properties.apiKey().isBlank() ? body : body.replace(properties.apiKey(), "***");
+        return API_KEY_FIELD.matcher(masked).replaceAll("$1***");
+    }
+
+    private static String excerpt(String body) {
+        String flat = body.strip().replaceAll("\\s+", " ");
+        return flat.length() <= BODY_EXCERPT_LENGTH ? flat : flat.substring(0, BODY_EXCERPT_LENGTH);
     }
 
     // 파일 끝 개행은 프롬프트에 넣지 않는다

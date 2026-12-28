@@ -95,9 +95,11 @@ class GeminiVisionAdapter implements OcrPort {
         }
     }
 
+    // 일시 서버 오류로 끝났으면 마지막 상태 코드로 알린다
     private static OcrException exhausted(RetryableOcrException lastFailure) {
-        return lastFailure instanceof GeminiUnavailableException
-                ? new OcrException("Gemini API 503 오류 " + MAX_ATTEMPTS + "회 재시도 후 실패", lastFailure.getCause())
+        return lastFailure instanceof GeminiUnavailableException unavailable
+                ? new OcrException("Gemini API " + unavailable.status() + " 오류 " + MAX_ATTEMPTS + "회 재시도 후 실패",
+                        lastFailure.getCause())
                 : lastFailure;
     }
 }
