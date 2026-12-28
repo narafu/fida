@@ -1,5 +1,6 @@
 package com.fida.adapter.in.web;
 
+import com.fida.domain.exception.FidaException;
 import com.fida.domain.exception.KistaException;
 import com.fida.domain.exception.NotifyException;
 import com.fida.domain.exception.OcrException;
@@ -23,42 +24,22 @@ import java.io.IOException;
 @RestControllerAdvice
 public class GlobalExceptionHandler {
 
-    // 다른 실행이 진행 중이라 거절 — 실패가 아니므로 잠시 뒤 결과를 확인하면 된다
-    @ExceptionHandler(RunInProgressException.class)
-    public ProblemDetail handleRunInProgress(RunInProgressException ex) {
-        return problem(HttpStatus.CONFLICT, "Run In Progress", ex.getMessage());
-    }
-
-    @ExceptionHandler(ScraperException.class)
-    public ProblemDetail handleScraper(ScraperException ex) {
-        return problem(HttpStatus.SERVICE_UNAVAILABLE, "Scraper Unavailable", ex.getMessage());
-    }
-
-    // 새 게시글이 아직 없음 — 스크래퍼 장애가 아니라 원천 데이터가 아직 없는 상태라 제목을 나눈다
-    @ExceptionHandler(StalePostException.class)
-    public ProblemDetail handleStalePost(StalePostException ex) {
-        return problem(HttpStatus.SERVICE_UNAVAILABLE, "No New Post", ex.getMessage());
-    }
-
-    // OCR 결과 검증 실패 — 외부 장애가 아닌 처리 불가 데이터라 422
-    @ExceptionHandler(OcrValidationException.class)
-    public ProblemDetail handleOcrValidation(OcrValidationException ex) {
-        return problem(HttpStatus.UNPROCESSABLE_CONTENT, "OCR Result Invalid", ex.getMessage());
-    }
-
-    @ExceptionHandler(OcrException.class)
-    public ProblemDetail handleOcr(OcrException ex) {
-        return problem(HttpStatus.SERVICE_UNAVAILABLE, "OCR Failed", ex.getMessage());
-    }
-
-    @ExceptionHandler(KistaException.class)
-    public ProblemDetail handleKista(KistaException ex) {
-        return problem(HttpStatus.SERVICE_UNAVAILABLE, "KISTA Send Failed", ex.getMessage());
-    }
-
-    @ExceptionHandler(NotifyException.class)
-    public ProblemDetail handleNotify(NotifyException ex) {
-        return problem(HttpStatus.SERVICE_UNAVAILABLE, "Notify Unavailable", "텔레그램 알림 실패");
+    // 실행 실패 → HTTP 상태. sealed 계층이라 새 실패 종류가 생기면 이 switch가 컴파일되지 않아 빠뜨리지 않는다
+    @ExceptionHandler(FidaException.class)
+    public ProblemDetail handleFida(FidaException ex) {
+        return switch (ex) {
+            // 다른 실행이 진행 중이라 거절 — 실패가 아니므로 잠시 뒤 결과를 확인하면 된다
+            case RunInProgressException e -> problem(HttpStatus.CONFLICT, "Run In Progress", e.getMessage());
+            // 새 게시글이 아직 없음 — 스크래퍼 장애가 아니라 원천 데이터가 아직 없는 상태
+            case StalePostException e -> problem(HttpStatus.SERVICE_UNAVAILABLE, "No New Post", e.getMessage());
+            case ScraperException e -> problem(HttpStatus.SERVICE_UNAVAILABLE, "Scraper Unavailable", e.getMessage());
+            // OCR 결과 검증 실패 — 외부 장애가 아닌 처리 불가 데이터라 422
+            case OcrValidationException e -> problem(HttpStatus.UNPROCESSABLE_CONTENT, "OCR Result Invalid", e.getMessage());
+            case OcrException e -> problem(HttpStatus.SERVICE_UNAVAILABLE, "OCR Failed", e.getMessage());
+            case KistaException e -> problem(HttpStatus.SERVICE_UNAVAILABLE, "KISTA Send Failed", e.getMessage());
+            // 원인에 전송 대상 정보가 섞일 수 있어 고정 문구만 노출
+            case NotifyException e -> problem(HttpStatus.SERVICE_UNAVAILABLE, "Notify Unavailable", "텔레그램 알림 실패");
+        };
     }
 
     // 그 외 예외는 모두 내부 오류 — 원인은 로그에만 남기고 응답에는 고정 문구만 노출
