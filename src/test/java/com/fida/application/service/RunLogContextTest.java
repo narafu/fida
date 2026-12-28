@@ -13,6 +13,7 @@ import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.parallel.Isolated;
 import org.slf4j.LoggerFactory;
 import org.slf4j.MDC;
 
@@ -29,6 +30,8 @@ import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.mock;
 
+// 로거에 appender를 붙였다 떼므로 다른 테스트와 겹쳐 돌지 않게 한다 — 겹치면 OutputCapture를 쓰는 테스트가 로그를 놓쳤다
+@Isolated
 @DisplayName("실행 ID 로그 표시 테스트")
 class RunLogContextTest {
 
