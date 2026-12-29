@@ -39,6 +39,8 @@ import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
 
@@ -47,8 +49,10 @@ import static org.assertj.core.api.Assertions.assertThat;
 // 03 태스크 4: 보관 이미지(ocr-archive)로 프롬프트·모델 조합을 다시 돌려 최종 ParsedOrder를 비교하는 수동 실행 도구
 // 실행 예: OCR_REPLAY_DIR=~/fida-ocr-replay/ocr-archive GEMINI_API_KEY=... \
 //          bash gradlew test --tests "com.fida.adapter.out.ocr.OcrReplayRunner" -i
+// PaddleOCR 비교: tools/ocr-replay-paddle/README.md (키 없이 OCR_REPLAY_COMBOS=current-high,paddle OCR_REPLAY_REFERENCE=current-high)
 // OCR_REPLAY_DIR이 없으면 건너뛰므로 CI·일반 테스트에는 영향 없다. 결과는 OCR_REPLAY_OUT(기본 build/ocr-replay, git 제외)
 // Gemini 응답은 OUT/responses/에 캐시해 한도로 멈춰도 다음 실행이 이어 간다. 보관 이미지·결과를 git에 올리지 않는다
+// paddle 조합은 호출하지 않고 tools/ocr-replay-paddle/paddle_replay.py가 만든 응답만 읽는다(같은 JSON 형식, 같은 Parser·Reconciler)
 @Tag("ocr-replay")
 @EnabledIfEnvironmentVariable(named = "OCR_REPLAY_DIR", matches = ".+")
 @DisplayName("OCR 재생 비교 (수동 실행)")
@@ -60,8 +64,11 @@ class OcrReplayRunner {
     private static final List<String> FIELDS =
             List.of("buy", "sell", "currentCycleStart", "realizedPnl", "avgPrice", "holdings");
 
-    // 프롬프트·응답 형식 3종: 현행 프롬프트, 현행 프롬프트+responseJsonSchema, 행 전용 프롬프트+responseJsonSchema(태스크 5 후보)
-    enum Mode { CURRENT, SCHEMA, ROWS }
+    // PaddleOCR 조합의 모델 이름 — paddle_replay.py가 responses/<사례>/paddle--paddleocr.txt로 쓴다
+    static final String PADDLE_MODEL = "paddleocr";
+
+    // 프롬프트·응답 형식 3종(현행, 현행+responseJsonSchema, 행 전용+responseJsonSchema)과 로컬 OCR(PaddleOCR, 호출 없음)
+    enum Mode { CURRENT, SCHEMA, ROWS, PADDLE }
 
     // 비교 조합 하나 — id는 캐시 파일 이름과 보고서 열 이름
     record Combo(String id, String model, Mode mode) {}
@@ -281,18 +288,22 @@ class OcrReplayRunner {
             production.put(c.key(), productionOutcome(c.dir()));
         }
 
-        // 기준값: 손으로 확인한 expected 파일 > 조합 다수결(2개 이상 같고 단독 최다)
+        // 기준값: 손으로 확인한 expected 파일 > 기준 조합(OCR_REPLAY_REFERENCE) > 조합 다수결(2개 이상 같고 단독 최다)
+        String reference = env("OCR_REPLAY_REFERENCE", "");
         Map<String, Map<String, String>> expected = new LinkedHashMap<>();
         Map<String, Boolean> fromFile = new LinkedHashMap<>();
         for (Case c : cases) {
             Map<String, String> file = readExpected(out, c.key());
             fromFile.put(c.key(), file != null);
-            expected.put(c.key(), file != null ? file : majority(results.get(c.key()).values()));
+            Outcome ref = results.get(c.key()).get(reference);
+            expected.put(c.key(), file != null ? file
+                    : ref != null && ref.status() == Status.OK ? ref.fields() : majority(results.get(c.key()).values()));
         }
 
         Files.createDirectories(out);
-        Files.writeString(out.resolve("report-public.md"),
-                publicReport(cases, combos, results, expected, fromFile, production), StandardCharsets.UTF_8);
+        String publicText = publicReport(cases, combos, results, expected, fromFile, production, reference);
+        if (combos.stream().anyMatch(cb -> cb.mode() == Mode.PADDLE)) publicText += paddleDigitReport(out, cases, expected);
+        Files.writeString(out.resolve("report-public.md"), publicText, StandardCharsets.UTF_8);
         Files.writeString(out.resolve("report-detail.md"),
                 detailReport(cases, combos, results, expected, production), StandardCharsets.UTF_8);
         writeTemplates(out, cases, combos, results, expected, fromFile);
@@ -356,6 +367,7 @@ class OcrReplayRunner {
         all.put("rows", new Combo("rows", base, Mode.ROWS));
         all.put("rows-high", new Combo("rows-high", high, Mode.ROWS));
         all.put("current-high", new Combo("current-high", high, Mode.CURRENT));
+        all.put("paddle", new Combo("paddle", PADDLE_MODEL, Mode.PADDLE));
         return Arrays.stream(env("OCR_REPLAY_COMBOS", "current,schema,rows,rows-high").split(","))
                 .map(String::trim)
                 .map(id -> Objects.requireNonNull(all.get(id), "알 수 없는 조합: " + id))
@@ -366,6 +378,10 @@ class OcrReplayRunner {
 
     private Outcome run(Path out, Case c, Combo combo) throws IOException, InterruptedException {
         Path cache = out.resolve("responses").resolve(c.key()).resolve(combo.id() + "--" + combo.model() + ".txt");
+        if (!Files.exists(cache) && combo.mode() == Mode.PADDLE) {
+            // 로컬 OCR은 이 도구가 부르지 않는다 — paddle_replay.py를 먼저 돌려야 한다
+            return Outcome.fail(Status.NOT_RUN, "PaddleOCR 응답 없음 — tools/ocr-replay-paddle/paddle_replay.py 먼저 실행");
+        }
         if (!Files.exists(cache)) {
             if (stopped || apiKey == null || apiKey.isBlank()) {
                 return Outcome.fail(Status.NOT_RUN, apiKey == null || apiKey.isBlank() ? "GEMINI_API_KEY 없음" : "호출 중단");
@@ -516,14 +532,15 @@ class OcrReplayRunner {
     // git(findings/06)에 옮겨도 되는 보고서 — 금액·수량 값은 넣지 않고 일치 여부와 필드 이름만
     private static String publicReport(List<Case> cases, List<Combo> combos, Map<String, Map<String, Outcome>> results,
                                        Map<String, Map<String, String>> expected, Map<String, Boolean> fromFile,
-                                       Map<String, Outcome> production) {
+                                       Map<String, Outcome> production, String reference) {
         List<Case> decided = cases.stream().filter(c -> !expected.get(c.key()).containsValue(null)).toList();
         long manual = fromFile.values().stream().filter(b -> b).count();
         StringBuilder sb = new StringBuilder();
         sb.append("# OCR 재생 비교 결과\n\n");
         sb.append("- 사례: ").append(cases.size()).append("건 (").append(cases.get(0).key()).append(" ~ ")
                 .append(cases.get(cases.size() - 1).key()).append(")\n");
-        sb.append("- 기준: 이미지로 확인한 기준 ").append(manual).append("건, 조합 다수결 ")
+        sb.append("- 기준: 이미지로 확인한 기준 ").append(manual).append("건, ")
+                .append(reference.isBlank() ? "조합 다수결 " : "기준 조합(" + reference + ") 또는 다수결 ")
                 .append(decided.size() - decided.stream().filter(c -> fromFile.get(c.key())).count())
                 .append("건, 기준 없음 ").append(cases.size() - decided.size()).append("건\n");
         sb.append("- 1회 호출 결과로 판정(운영의 재시도 없음). 일치율 분모는 기준이 모든 필드에 있는 사례\n\n");
@@ -563,13 +580,69 @@ class OcrReplayRunner {
         sb.append(" 운영 응답 재해석 |\n|---|---|").append("---|".repeat(combos.size() + 1)).append("\n");
         for (Case c : cases) {
             Map<String, String> ref = expected.get(c.key());
-            String refLabel = fromFile.get(c.key()) ? "확인" : ref.containsValue(null)
+            Outcome refCombo = results.get(c.key()).get(reference);
+            String refLabel = fromFile.get(c.key()) ? "확인"
+                    : refCombo != null && refCombo.status() == Status.OK ? "기준 조합" : ref.containsValue(null)
                     ? "다수결(" + FIELDS.stream().filter(f -> ref.get(f) == null).collect(Collectors.joining(",")) + " ?)" : "다수결";
             sb.append("| ").append(c.key()).append(" | ").append(refLabel).append(" |");
             combos.forEach(cb -> sb.append(" ").append(cell(results.get(c.key()).get(cb.id()), ref)).append(" |"));
             sb.append(" ").append(cell(production.get(c.key()), ref)).append(" |\n");
         }
         return sb.toString();
+    }
+
+    // PaddleOCR 숫자 판독률 — 기준 값의 숫자가 원시 판독(tokens.json) 어딘가에 그대로 있는지. 행 묶기와 따로 글자 판독만 본다
+    static String paddleDigitReport(Path out, List<Case> cases, Map<String, Map<String, String>> expected) throws IOException {
+        StringBuilder sb = new StringBuilder("\n## PaddleOCR 숫자 판독 (기준 값의 숫자가 판독 글자에 있는지, 0 제외)\n\n");
+        sb.append("| 사례 | 주문표 숫자 | 그 밖의 숫자 |\n|---|---|---|\n");
+        int[] total = new int[4]; // 주문 찾음, 주문 전체, 그 밖 찾음, 그 밖 전체
+        for (Case c : cases) {
+            Path file = out.resolve("paddle").resolve(c.key()).resolve("tokens.json");
+            if (!Files.exists(file)) {
+                sb.append("| ").append(c.key()).append(" | 판독 없음 | 판독 없음 |\n");
+                continue;
+            }
+            List<BigDecimal> read = tokenNumbers(file);
+            Map<String, String> ref = expected.get(c.key());
+            int[] row = new int[4];
+            for (String f : FIELDS) {
+                boolean order = f.equals("buy") || f.equals("sell");
+                for (BigDecimal n : fieldNumbers(ref.get(f))) {
+                    boolean found = read.stream().anyMatch(r -> r.compareTo(n) == 0);
+                    row[order ? 0 : 2] += found ? 1 : 0;
+                    row[order ? 1 : 3]++;
+                }
+            }
+            for (int i = 0; i < 4; i++) total[i] += row[i];
+            sb.append("| ").append(c.key()).append(" | ").append(row[0]).append("/").append(row[1])
+                    .append(" | ").append(row[2]).append("/").append(row[3]).append(" |\n");
+        }
+        sb.append("| 합계 | ").append(total[0]).append("/").append(total[1]).append(" | ")
+                .append(total[2]).append("/").append(total[3]).append(" |\n");
+        return sb.toString();
+    }
+
+    // 판독 글자 속 숫자를 모두 꺼낸다 — $·쉼표를 지우고 부호는 무시(절댓값)
+    static List<BigDecimal> tokenNumbers(Path tokensJson) throws IOException {
+        List<Map<String, Object>> tokens = new JsonMapper().readValue(tokensJson.toFile(),
+                new TypeReference<List<Map<String, Object>>>() {});
+        Pattern number = Pattern.compile("\\d+(?:\\.\\d+)?");
+        List<BigDecimal> numbers = new ArrayList<>();
+        for (Map<String, Object> t : tokens) {
+            Matcher m = number.matcher(String.valueOf(t.get("text")).replaceAll("[$,\\s]", ""));
+            while (m.find()) numbers.add(new BigDecimal(m.group()));
+        }
+        return numbers;
+    }
+
+    // 비교용 정규화 값("[64.1x10, 63.2xALL]", "11783.18")에서 0이 아닌 숫자만 꺼낸다
+    static List<BigDecimal> fieldNumbers(String value) {
+        if (value == null) return List.of();
+        return Arrays.stream(value.split("[\\[\\],x\\s]+"))
+                .filter(s -> s.matches("-?\\d+(?:\\.\\d+)?"))
+                .map(s -> new BigDecimal(s).abs())
+                .filter(n -> n.signum() != 0)
+                .toList();
     }
 
     private static String cell(Outcome o, Map<String, String> ref) {
