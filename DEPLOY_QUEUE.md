@@ -91,7 +91,7 @@ api·ui 일정: kista-api, kista-ui 저장소에서 위의 읽는 명령을 실�
 
 - 두 컨테이너가 새 커밋의 이미지이고 healthy, 재시작 0회, 기동 로그에 ERROR가 없다.
 - 실패 원인이 일시적인 외부 오류(Maven Central 429, arm64 빌드의 QEMU SIGILL 등)로 확인되면 `gh run rerun <id> --failed`로 다시 실행한다. 그 밖에는 `멈춤`으로 바꾸고 사용자에게 알린다.
-- `verify`가 `HeartbeatAdapterTest` 실패만으로 멈추면 `gh run rerun <id> --failed`로 한 번만 다시 실행한다(#4~#7, 사용자 승인). 병렬 실행에서 가끔 실패하는 테스트이고 #11이 고친다. 다른 테스트도 실패했거나 다시 실패하면 `멈춤`으로 바꾼다.
+- `verify`가 `HeartbeatAdapterTest` 실패만으로 멈추면 `gh run rerun <id> --failed`로 한 번만 다시 실행한다(#4~#7, #9~#11, 사용자 승인). 병렬 실행에서 가끔 실패하는 테스트이고 #11이 고친다. 다른 테스트도 실패했거나 다시 실패하면 `멈춤`으로 바꾼다.
 - 롤백은 사용자에게 먼저 묻는다.
 
 ## 4. 결정이 필요한 후속 작업
