@@ -40,9 +40,16 @@ final class OcrResultReconciler {
             String lostHoldings, // 보유 0이 평단·잔금과 모순된 사유 — 정상이면 null, 있으면 재요청하고 끝까지 남으면 전송을 막는다
             String implausibleCycleStart // 현사이클 시작 금액이 추정치와 크게 어긋난 사유 — 정상이면 null, 있으면 전송을 막는다
     ) {
-        // 보유 0인데 매도 주문이 있거나 평단·잔금과 모순되면 보유 수량을 놓친 응답으로 의심한다
-        boolean isHoldingsSuspicious() {
-            return lostHoldings != null || order.hasSellWithoutHoldings();
+        // 값을 놓친 응답으로 보고 다시 요청할 사유 — 도메인 검증에 걸리거나 보유 0이 평단·잔금과 모순될 때. 없으면 빈 값
+        // 금액 이상(implausibleCycleStart)은 넣지 않는다 — 같은 이미지는 다시 물어도 거의 같은 금액을 준다
+        Optional<String> rereadReason() {
+            return order.findDefect().or(() -> Optional.ofNullable(lostHoldings));
+        }
+
+        // 앞 판독과 어긋나는지 — 앞에서 보유를 놓쳤다고 봤는데 다시 읽어도 보유 0이면 증거(평단·잔금)만 사라진 것일 수 있어 믿지 않는다
+        boolean contradicts(Result earlier) {
+            return order.contradicts(earlier.order)
+                    || (earlier.lostHoldings != null && order.holdings() == 0);
         }
 
         // 도메인 검증과 별개로 전송을 막을 사유 — 없으면 빈 값

@@ -196,4 +196,36 @@ class DomainModelTest {
         assertThat(new ParsedOrder(List.of(), sell, BigDecimal.TEN, null, null, 1).hasSellWithoutHoldings()).isFalse();
         assertThat(new ParsedOrder(List.of(), List.of(), BigDecimal.TEN, null, null, 0).hasSellWithoutHoldings()).isFalse();
     }
+
+    @Test
+    @DisplayName("다시 읽은 판독은 앞에서 읽은 값이 사라지거나 달라지면 어긋나고, 못 읽은 값이 채워지면 어긋나지 않는다")
+    void reread_contradicts_only_when_read_values_are_lost_or_changed() {
+        var buy = OrderItem.of(new BigDecimal("30.5"), "10");
+        var full = reading(List.of(buy), "5000", "0", "31.2", 40);
+
+        // 자릿수 표기만 다르거나 못 읽은 값이 채워진 경우
+        assertThat(full.contradicts(reading(List.of(buy), "5000.00", "0.00", "31.20", 40))).isFalse();
+        assertThat(full.contradicts(reading(List.of(), null, null, null, 0))).isFalse();
+        assertThat(full.contradicts(reading(List.of(OrderItem.of(new BigDecimal("30.5"), null)), "0", null, "0", 40))).isFalse();
+
+        // 앞에서 통째로 못 읽은 행이 위에 채워져 순번이 밀린 경우
+        var filled = OrderItem.of(new BigDecimal("29.1"), "3");
+        assertThat(reading(List.of(filled, buy), "5000", "0", "31.2", 40).contradicts(full)).isFalse();
+
+        // 금액·보유·주문 행이 하나씩 달라지거나 사라진 경우
+        assertThat(reading(List.of(buy), "5001", "0", "31.2", 40).contradicts(full)).isTrue();
+        assertThat(reading(List.of(buy), "5000", "1", "31.2", 40).contradicts(full)).isTrue();
+        assertThat(reading(List.of(buy), "5000", "0", null, 40).contradicts(full)).isTrue();
+        assertThat(reading(List.of(buy), "5000", "0", "31.2", 0).contradicts(full)).isTrue();
+        assertThat(reading(List.of(), "5000", "0", "31.2", 40).contradicts(full)).isTrue();
+        assertThat(reading(List.of(OrderItem.of(new BigDecimal("30.5"), "ALL")), "5000", "0", "31.2", 40).contradicts(full)).isTrue();
+    }
+
+    private static ParsedOrder reading(List<OrderItem> buyOrders, String start, String pnl, String avgPrice, int holdings) {
+        return new ParsedOrder(buyOrders, List.of(), decimal(start), decimal(pnl), decimal(avgPrice), holdings);
+    }
+
+    private static BigDecimal decimal(String value) {
+        return value == null ? null : new BigDecimal(value);
+    }
 }

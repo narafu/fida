@@ -32,8 +32,8 @@ public record ParsedOrder(
         return findDefect().isEmpty();
     }
 
-    // 보낼 수 없는 사유 — 보낼 수 있으면 빈 값
-    private Optional<String> findDefect() {
+    // 보낼 수 없는 사유 — 보낼 수 있으면 빈 값. 재요청(OCR 어댑터)과 차단(requireSubmittable)이 이 판정 하나를 함께 쓴다
+    public Optional<String> findDefect() {
         if (hasSellWithoutHoldings()) {
             return Optional.of("holdings=0인데 SELL 주문이 있습니다");
         }
@@ -56,5 +56,41 @@ public record ParsedOrder(
             return Optional.of("현사이클 실현손익을 읽지 못했습니다");
         }
         return Optional.empty();
+    }
+
+    // 같은 표를 먼저 읽은 결과와 어긋나는지 — 앞에서 읽은 값이 사라지거나 달라졌으면 어느 쪽이 맞는지 알 수 없다
+    // 앞에서 못 읽은 값(null, 0 이하인 금액·보유, 쓸 수 없는 수량)이 채워지는 것은 어긋난 것이 아니다
+    public boolean contradicts(ParsedOrder earlier) {
+        return isLostOrChanged(earlier.currentCycleRealizedPnl, currentCycleRealizedPnl)
+                || isPositiveLostOrChanged(earlier.currentCycleStart, currentCycleStart)
+                || isPositiveLostOrChanged(earlier.avgPrice, avgPrice)
+                || (earlier.holdings > 0 && earlier.holdings != holdings)
+                || hasLostOrChangedRow(earlier.buyOrders, buyOrders)
+                || hasLostOrChangedRow(earlier.sellOrders, sellOrders);
+    }
+
+    private static boolean hasLostOrChangedRow(List<OrderItem> earlier, List<OrderItem> current) {
+        // 앞에서 통째로 못 읽은 행이 사이에 채워질 수 있어 순번이 아니라 순서로 맞춘다
+        int matched = 0;
+        for (var row : current) {
+            if (matched < earlier.size() && keepsRow(earlier.get(matched), row)) {
+                matched++;
+            }
+        }
+        return matched < earlier.size();
+    }
+
+    private static boolean keepsRow(OrderItem before, OrderItem after) {
+        return !isPositiveLostOrChanged(before.price(), after.price())
+                && (!before.quantity().isSubmittable() || before.quantity().equals(after.quantity()));
+    }
+
+    private static boolean isPositiveLostOrChanged(BigDecimal before, BigDecimal after) {
+        return before != null && before.signum() > 0 && isLostOrChanged(before, after);
+    }
+
+    // 표기 자릿수(5000과 5000.00)는 차이로 보지 않는다
+    private static boolean isLostOrChanged(BigDecimal before, BigDecimal after) {
+        return before != null && (after == null || before.compareTo(after) != 0);
     }
 }

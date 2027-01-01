@@ -44,6 +44,11 @@ class GeminiVisionAdapterTest {
     // 잔금·평단은 읽었는데 보유 수량만 못 읽은 응답
     private static final String LOST_HOLDINGS = withRealizedPnl(OcrFixtures.load("cycle-start-basis-without-holdings"));
 
+    // 모든 필수값을 읽어 전송할 수 있는 응답
+    private static final String COMPLETE = """
+            {"order_tables":[{"header":"매수가","rows":[]},{"header":"매도가","rows":[{"price":152.95,"qty":7}]}],\
+            "current_cycle_start":5000,"current_cycle_realized_pnl":0,"avg_price":131.782,"holding_qty":35}""";
+
     private static final String API_KEY = "test-key";
     private static final String GEMINI_ENDPOINT =
             "https://generativelanguage.googleapis.com/v1beta/models/gemini-3.8-flash:generateContent";
@@ -734,12 +739,139 @@ class GeminiVisionAdapterTest {
     @DisplayName("평단을 못 읽어 전송이 막히면 금액 경고 없이 평단을 사유로 남긴다")
     void analyze_leaves_missing_avg_price_to_domain_validation(String cycleStart) {
         String noAvgPrice = OcrFixtures.load("cycle-start-basis-without-avg-price").replace("14533.60", cycleStart);
-        expectResponses(withSuccess(envelopeText(withRealizedPnl(noAvgPrice)), MediaType.APPLICATION_JSON));
+        for (int i = 0; i < 3; i++) {
+            expectResponses(withSuccess(envelopeText(withRealizedPnl(noAvgPrice)), MediaType.APPLICATION_JSON));
+        }
 
         var order = adapter.analyze(new byte[]{1}).order();
 
         // 경고를 보내지 않는 쪽은 TradingPipeline이 검증에 걸린 결과의 경고를 알리지 않는 것으로 지킨다
         assertThatThrownBy(order::requireSubmittable).hasMessageContaining("평단");
+        mockServer.verify();
+    }
+
+    @ParameterizedTest
+    @CsvSource(delimiter = '|', value = {
+            "\"avg_price\":131.782        | \"avg_price\":null",
+            "\"current_cycle_start\":5000 | \"current_cycle_start\":null",
+            "\"current_cycle_realized_pnl\":0 | \"current_cycle_realized_pnl\":null",
+            "\"qty\":7                    | \"qty\":null"
+    })
+    @DisplayName("보낼 수 없는 판독이면 이유와 무관하게 재요청해 완전한 응답을 쓴다")
+    void analyze_retries_reading_that_fails_domain_validation(String read, String lost) {
+        String incomplete = COMPLETE.replace(read, lost);
+        assertThat(incomplete).isNotEqualTo(COMPLETE); // 표본이 바뀌어 치환이 빗나가면 바로 드러나게
+        expectResponses(withSuccess(envelopeText(incomplete), MediaType.APPLICATION_JSON),
+                withSuccess(envelopeText(COMPLETE), MediaType.APPLICATION_JSON));
+
+        var order = adapter.analyze(new byte[]{1}).order();
+
+        order.requireSubmittable();
+        assertThat(order.avgPrice()).isEqualByComparingTo("131.782");
+        mockServer.verify();
+    }
+
+    @Test
+    @DisplayName("검증에 걸린 판독이 3회 이어지면 더 부르지 않고 마지막 결과를 돌려줘 도메인 검증이 막게 한다")
+    void analyze_returns_last_defective_reading_after_three_attempts() {
+        for (int i = 0; i < 3; i++) {
+            expectResponses(withSuccess(envelopeText(COMPLETE.replace("\"current_cycle_realized_pnl\":0", "\"current_cycle_realized_pnl\":null")),
+                    MediaType.APPLICATION_JSON));
+        }
+
+        var order = adapter.analyze(new byte[]{1}).order();
+
+        assertThatThrownBy(order::requireSubmittable)
+                .isInstanceOf(OcrValidationException.class).hasMessageContaining("실현손익을 읽지 못했습니다");
+        mockServer.verify();
+    }
+
+    @ParameterizedTest
+    @CsvSource(delimiter = '|', value = {
+            "행이 사라짐     | {\"price\":160,\"qty\":null}]  | {\"price\":null,\"qty\":null}]",
+            "가격이 달라짐   | {\"price\":160,\"qty\":null}]  | {\"price\":166,\"qty\":3}]"
+    })
+    @DisplayName("다시 읽은 주문 행이 앞 판독과 어긋나면 채택하지 않고 처음 사유로 막는다")
+    void analyze_rejects_reread_that_contradicts_order_rows(String name, String first, String second) {
+        String row = "{\"price\":152.95,\"qty\":7}]";
+        String kept = "{\"price\":152.95,\"qty\":7},";
+        expectResponses(withSuccess(envelopeText(COMPLETE.replace(row, kept + first)), MediaType.APPLICATION_JSON),
+                withSuccess(envelopeText(COMPLETE.replace(row, kept + second)), MediaType.APPLICATION_JSON),
+                withSuccess(envelopeText(COMPLETE.replace(row, kept + second)), MediaType.APPLICATION_JSON));
+
+        var order = adapter.analyze(new byte[]{1}).order();
+
+        assertThatThrownBy(order::requireSubmittable).hasMessageContaining("가격·수량을 읽지 못한 주문 행");
+        mockServer.verify();
+    }
+
+    @Test
+    @DisplayName("앞에서 읽은 보유 수량이 다시 읽을 때 사라지면 보유 0으로 보내지 않는다")
+    void analyze_rejects_reread_that_loses_holdings() {
+        String noSell = COMPLETE.replace("{\"price\":152.95,\"qty\":7}", "").replace("131.782", "null");
+        expectResponses(withSuccess(envelopeText(noSell), MediaType.APPLICATION_JSON));
+        for (int i = 0; i < 2; i++) {
+            expectResponses(withSuccess(envelopeText(noSell.replace("\"holding_qty\":35", "\"holding_qty\":null")), MediaType.APPLICATION_JSON));
+        }
+
+        var order = adapter.analyze(new byte[]{1}).order();
+
+        assertThatThrownBy(order::requireSubmittable).hasMessageContaining("보유 35주인데 평단이 없거나");
+        mockServer.verify();
+    }
+
+    @ParameterizedTest
+    @CsvSource({
+            "평단이 사라짐, 127.458, 기타, 기타",
+            "잔금이 사라짐, null, 잔금 $, 기타"
+    })
+    @DisplayName("보유를 놓쳤다는 증거가 다시 읽을 때 사라져도 보유 0으로 보내지 않는다")
+    void analyze_rejects_reread_that_loses_evidence_of_holdings(String name, String avgPrice, String cashLabel, String rereadCashLabel) {
+        String first = zeroHoldings(avgPrice, "5000").replace("잔금 $", cashLabel);
+        String reread = zeroHoldings("null", "5000").replace("잔금 $", rereadCashLabel);
+        expectResponses(withSuccess(envelopeText(first), MediaType.APPLICATION_JSON),
+                withSuccess(envelopeText(reread), MediaType.APPLICATION_JSON),
+                withSuccess(envelopeText(reread), MediaType.APPLICATION_JSON));
+
+        assertThatThrownBy(() -> adapter.analyze(new byte[]{1}))
+                .isInstanceOf(OcrValidationException.class).hasMessageContaining("보유 수량");
+        mockServer.verify();
+    }
+
+    @Test
+    @DisplayName("어긋난 판독 다음에 앞 판독과 맞는 완전한 응답이 오면 그 응답을 쓴다")
+    void analyze_accepts_consistent_reading_after_contradiction() {
+        expectResponses(withSuccess(envelopeText(COMPLETE.replace("131.782", "null")), MediaType.APPLICATION_JSON),
+                withSuccess(envelopeText(COMPLETE.replace("\"current_cycle_start\":5000", "\"current_cycle_start\":6000")), MediaType.APPLICATION_JSON),
+                withSuccess(envelopeText(COMPLETE), MediaType.APPLICATION_JSON));
+
+        assertThat(adapter.analyze(new byte[]{1}).order().currentCycleStart()).isEqualByComparingTo("5000");
+        mockServer.verify();
+    }
+
+    @Test
+    @DisplayName("값을 놓친 판독 뒤의 재요청이 503·파싱 오류로 끝나면 놓친 값을 사유로 막는다")
+    void analyze_keeps_defect_reason_when_later_attempts_fail() {
+        expectResponses(withSuccess(envelopeText(COMPLETE.replace("131.782", "null")), MediaType.APPLICATION_JSON),
+                withStatus(HttpStatus.SERVICE_UNAVAILABLE),
+                withSuccess(envelope("invalid-comma"), MediaType.APPLICATION_JSON));
+
+        var order = adapter.analyze(new byte[]{1}).order();
+
+        assertThatThrownBy(order::requireSubmittable).hasMessageContaining("평단이 없거나");
+        mockServer.verify();
+    }
+
+    @Test
+    @DisplayName("값을 놓친 판독 뒤에 금액 이상인 판독이 오면 더 부르지 않고 금액을 사유로 막는다")
+    void analyze_rejects_implausible_cycle_start_after_defect() {
+        String implausible = OcrFixtures.load("cycle-start-implausible");
+        expectResponses(withSuccess(envelopeText(implausible.replace("127.458", "null")), MediaType.APPLICATION_JSON),
+                withSuccess(envelopeText(implausible), MediaType.APPLICATION_JSON));
+
+        assertThatThrownBy(() -> adapter.analyze(new byte[]{1}))
+                .isInstanceOf(OcrValidationException.class).hasMessageContaining("이상치 의심");
+        mockServer.verify();
     }
 
     // 현사이클 시작 14533.60, 실현수익 -1000에 보유 0으로 읽힌 응답

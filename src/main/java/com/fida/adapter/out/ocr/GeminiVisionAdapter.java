@@ -9,6 +9,7 @@ import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Component;
 
 import java.nio.file.Path;
+import java.util.ArrayList;
 
 // OCR 재시도 오케스트레이션 — 호출(GeminiClient)·파싱(GeminiResponseParser)·보정(OcrResultReconciler)을 묶는다. 알림 포트는 쓰지 않는다
 @Slf4j
@@ -31,18 +32,24 @@ class GeminiVisionAdapter implements OcrPort {
         // 원본 이미지 보관 (Gemini 호출 전)
         Path archiveRun = archive.begin(image);
         RetryableOcrException lastFailure = null;
-        // 보유 수량 누락이 의심되는 직전 결과 — 더 나은 응답을 얻지 못하면 이 값으로 차단 사유를 정한다
-        OcrResultReconciler.Result suspicious = null;
+        // 값을 놓친 판독들 — 더 나은 응답을 얻지 못하면 마지막 것으로 차단 사유를 정하고, 다시 읽은 결과가 이들과 맞는지 본다
+        var incompletes = new ArrayList<OcrResultReconciler.Result>();
         for (int attempt = 1; attempt <= MAX_ATTEMPTS; attempt++) {
             try {
                 var result = readOnce(image, archiveRun, attempt);
-                if (!result.isHoldingsSuspicious()) {
-                    return accept(result);
+                var rereadReason = result.rereadReason();
+                if (rereadReason.isEmpty()) {
+                    if (incompletes.stream().noneMatch(result::contradicts)) {
+                        return accept(result);
+                    }
+                    // 앞에서 읽은 주문 행이나 보유 수량이 사라진 채 검증만 통과한 판독을 보내지 않는다 — KISTA에 저장된 값은 고칠 수 없다
+                    log.warn("다시 읽은 값이 앞 판독과 어긋나 쓰지 않음 (시도 {}/{}) — {}", attempt, MAX_ATTEMPTS, result.order());
+                    continue;
                 }
                 // 운영 사례(2026-08-14): holdings 관련 필드를 통째로 누락한 채 SELL 주문만 파싱되는 경우가 있어,
-                // 남은 시도가 있으면 완전한 응답을 다시 요청한다
-                suspicious = result;
-                log.warn("보유 수량 누락 의심 — holdings=0이 SELL 주문·평단·잔금과 모순 (시도 {}/{})", attempt, MAX_ATTEMPTS);
+                // 남은 시도가 있으면 완전한 응답을 다시 요청한다 — 07:20 전체 재실행까지 가지 않고 이 실행 안에서 복구한다
+                incompletes.add(result);
+                log.warn("판독에 빠지거나 모순된 값이 있음 (시도 {}/{}) — {}", attempt, MAX_ATTEMPTS, rereadReason.get());
             } catch (RetryableOcrException e) {
                 lastFailure = e;
                 log.warn("Gemini 응답을 쓸 수 없음 (시도 {}/{}) — {}", attempt, MAX_ATTEMPTS, e.getMessage());
@@ -52,10 +59,10 @@ class GeminiVisionAdapter implements OcrPort {
             }
         }
 
-        // 확보한 결과가 있으면 다른 시도의 실패 유형과 무관하게 우선 사용 — 보유 누락 사유로 전송이 막힌다
-        if (suspicious != null) {
-            log.warn("{}회 시도에도 holdings를 확인하지 못해 보유 누락으로 처리", MAX_ATTEMPTS);
-            return accept(suspicious);
+        // 값을 놓친 판독이 있으면 다른 시도의 재시도 대상 실패(503·형식 오류)보다 우선 사용 — 놓친 값이 사유로 남아 전송이 막힌다
+        if (!incompletes.isEmpty()) {
+            log.warn("{}회 시도에도 완전한 판독을 얻지 못해 값을 놓친 마지막 판독으로 차단 사유를 정함", MAX_ATTEMPTS);
+            return accept(incompletes.getLast());
         }
         throw exhausted(lastFailure);
     }

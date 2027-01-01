@@ -16,6 +16,7 @@
 
 - 구조: `GeminiClient`(HTTP 1회·오류 분류, 프롬프트는 `resources/ocr/gemini-prompt.txt`) / `GeminiResponseParser`(텍스트→DTO) / `OcrResultReconciler`(순수 보정·경고) / `GeminiVisionAdapter`(3회 재시도, 최종 결과와 그 경고를 `OcrReading`으로 반환 — 알림 포트는 쓰지 않는다)
 - 다시 요청하면 회복될 수 있는 실패만 `RetryableOcrException`으로 던진다(JSON 형식·표 구조 오류는 즉시, 하위 타입 `GeminiUnavailableException`(500·502·503·504)은 60초 뒤 재요청 — 시도는 모두 합쳐 3회, 다 쓰면 마지막 상태 코드로 실패. 그 밖의 5xx는 즉시 실패). 그 밖의 `OcrException`은 재시도 없이 실패
+- 판독 결과가 `ParsedOrder.findDefect()`에 걸리면(보유 0+매도, 현사이클 시작·실현손익 없음, 가격·수량을 못 읽은 행, 보유가 있는데 평단 없음) 같은 3회 안에서 바로 다시 요청한다. 다시 읽은 결과가 검증을 통과해도 앞 판독에서 읽은 값(금액, 보유 수량, 주문 행)이 사라지거나 달라졌으면 쓰지 않는다(`ParsedOrder.contradicts()`). 앞 판독이 보유 누락으로 의심됐으면 다시 읽은 보유 0도 쓰지 않는다(평단·잔금이 함께 사라져 모순이 안 보일 수 있다). 3회를 다 쓰면 값을 놓친 마지막 판독을 돌려주고 차단은 `TradingPipeline`의 `requireSubmittable()`이 한다 — 재요청과 차단이 같은 판정을 쓴다. 재요청이 429·4xx 등 재시도 대상이 아닌 오류로 끝나면 그 오류가 실패 사유가 되고 놓친 값은 로그에만 남는다. 현사이클 시작이 추정치와 크게 어긋난 것은 다시 물어도 거의 같은 값이라 재요청하지 않는다
 - 프롬프트는 `prompt_is_unchanged` 테스트가 해시로 고정한다. 바꾸려면 보관 이미지 재생 비교(`src/replay`의 `OcrReplayRunner`, `bash gradlew ocrReplay`)를 먼저 돌리고 해시를 갱신한다
 - HTTP 429·`RESOURCE_EXHAUSTED`는 `OcrException("Gemini API 한도 초과 (429)")`로 분류(유료 키: 분당·지출 한도나 선불 잔액 소진) — 일반 통신 오류로 뭉개지 않는다. 그 밖의 4xx는 재시도 없이 `Gemini 요청 거부: {상태} {본문 앞 200자}`로 실패한다. 본문은 자르기 전에 설정된 API 키와 `api_key:` 값을 가린다(429 로그도 같다)
 - Gemini 오류 응답(4xx·5xx·표준이 아닌 상태 코드)은 원래 예외를 cause로 붙이지 않는다. 5xx·표준이 아닌 코드는 상태 숫자만 메시지에 두고, 본문은 키를 가려 WARN 로그에 앞 200자만 남긴다. 응답을 받지 못한 통신 오류만 원래 예외를 붙인다
