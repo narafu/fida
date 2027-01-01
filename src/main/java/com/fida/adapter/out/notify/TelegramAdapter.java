@@ -53,7 +53,7 @@ class TelegramAdapter implements NotifyPort {
         }
     }
 
-    // 두 채널에 모두 시도한다 — 둘 다 실패하면(웹훅이 없으면 텔레그램이 실패하면) 텔레그램 실패를 대표로 던진다
+    // 두 채널에 모두 시도한다 — 둘 다 실패하면(웹훅이 없으면 텔레그램이 실패하면) 두 원인을 한 메시지에 담아 던진다
     private void deliver(String message) {
         NotifyException telegramFailure = null;
         try {
@@ -68,10 +68,8 @@ class TelegramAdapter implements NotifyPort {
         try {
             webhookClient.send(message);
         } catch (NotifyException e) {
-            if (telegramFailure != null) {
-                telegramFailure.addSuppressed(e);
-                throw telegramFailure;
-            }
+            // 실패 알림·경고 로그가 메시지만 쓰므로 웹훅 원인도 메시지에 넣는다
+            if (telegramFailure != null) throw new NotifyException(telegramFailure.getMessage() + " / " + e.getMessage(), null);
             log.warn("{}", e.getMessage()); // 텔레그램이 받았으니 실패로 올리지 않는다
             return;
         }

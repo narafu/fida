@@ -9,7 +9,7 @@
 | `images` | role별 이미지 repo |
 | `caddy/fida.caddy` | 도메인 라우팅. `/actuator/health`만 공개, 나머지 404 |
 
-배포 금지 창(화~토 06:55~07:45 KST)은 kista-infra `deploy/app-policy`의 fida `deploy_window` 줄이 정하고 infra가 배포 직전에 검사한다. 07:00 스케줄이나 07:20 재시도 시각·소요가 바뀌면 그 줄도 함께 고친다. 끝 07:45는 07:20 재시도가 앞 실행을 기다리는 최대 5분(`TradingRunService.RETRY_WAIT`)과 최악 소요 약 15분(스크래핑 180초 + Gemini 3회×120초 + 재시도 대기 2회×60초 + KISTA·텔레그램 각 120초)에 여유 5분을 더한 값이다.
+배포 금지 창(화~토 06:55~07:45 KST)은 kista-infra `deploy/app-policy`의 fida `deploy_window` 줄이 정하고 infra가 배포 직전에 검사한다. 07:00 스케줄이나 07:20 재시도 시각·소요가 바뀌면 그 줄도 함께 고친다. 끝 07:45는 07:20 재시도가 앞 실행을 기다리는 최대 5분(`TradingRunService.RETRY_WAIT`)과 최악 소요 약 15분(스크래핑 180초 + Gemini 3회×120초 + 재시도 대기 2회×60초 + KISTA·텔레그램 각 120초)에 여유 5분을 더한 값이다. 예비 웹훅(`ALERT_WEBHOOK_URL`)을 켜면 알림마다 최대 20초(연결 10초 + 읽기 10초)가 더해진다 — 한 실행에 알림 두 번이라 40초로, 여유 5분 안이다.
 
 네트워크: fida는 `shared_net`(Caddy)과 `browser_net`(playwright 전용), playwright-server는 `browser_net`만. 둘 다 `data_net`(postgres/redis)에는 들어가지 않는다.
 
@@ -75,7 +75,7 @@ docker exec fida wget -qO- --post-data= http://localhost:7070/api/fida/orders
 ```
 
 - 주문 API는 fida 컨테이너 안에서 부른 요청만 받는다. 다른 컨테이너나 SSH 터널로 부르면 403이다
-- 다른 실행이 진행 중이면 409로 거절된다. 먼저 시작한 실행의 결과를 텔레그램에서 확인한다
+- 다른 실행이 진행 중이면 409로 거절된다. 먼저 시작한 실행의 결과를 텔레그램(또는 예비 웹훅 채널)에서 확인한다
 - Caddy는 `/actuator/health`만 외부에 공개한다. API 문서(swagger)와 metrics는 운영에서 꺼져 있고 로컬 실행(`local` 프로필)에서만 열린다
 
 ## 롤백

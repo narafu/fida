@@ -39,13 +39,17 @@ class FidaApplicationContextTest {
     }
 
     @Test
-    @DisplayName("스크래퍼만 긴 타임아웃 RestClient를, 나머지 어댑터는 공용 RestClient를 주입받는다")
+    @DisplayName("스크래퍼는 긴, 예비 웹훅은 짧은 타임아웃 RestClient를, 나머지 어댑터는 공용 RestClient를 주입받는다")
     void restClientWiring() {
         var shared = context.getBean("restClient", RestClient.class);
         var scraper = context.getBean("scraperRestClient", RestClient.class);
         assertThat(scraper).isNotSameAs(shared);
 
         assertThat(injectedRestClient("fandingScraperAdapter", "scraperRestClient")).isSameAs(scraper);
+        // 예비 웹훅은 짧은 타임아웃 전용 빈 — 응답 없는 웹훅이 KISTA 전송을 늦추지 않게
+        var webhook = context.getBean("webhookRestClient", RestClient.class);
+        assertThat(webhook).isNotSameAs(shared).isNotSameAs(scraper);
+        assertThat(injectedRestClient("webhookClient", "webhookRestClient")).isSameAs(webhook);
         // 어댑터 클래스는 패키지 전용이라 타입 대신 빈 이름으로 꺼낸다
         Stream.of("telegramClient", "geminiClient", "heartbeatAdapter", "kistaAdapter")
                 .forEach(bean -> assertThat(injectedRestClient(bean, "restClient"))

@@ -2,9 +2,11 @@ package com.fida.adapter.out.notify;
 
 import com.fida.domain.exception.NotifyException;
 import lombok.RequiredArgsConstructor;
+import org.springframework.core.NestedExceptionUtils;
 import org.springframework.http.MediaType;
 import org.springframework.stereotype.Component;
 import org.springframework.web.client.RestClient;
+import org.springframework.web.client.RestClientResponseException;
 
 import java.util.List;
 import java.util.Map;
@@ -17,7 +19,7 @@ class WebhookClient {
     // Discord 본문 한도(2,000자) 안쪽
     private static final int MAX_CONTENT_LENGTH = 1_900;
 
-    private final RestClient restClient; // 공용 빈 (RestClientConfig)
+    private final RestClient webhookRestClient; // 짧은 타임아웃 전용 빈 (RestClientConfig) — 필드명으로 이름 매칭
     private final WebhookProperties properties;
 
     boolean enabled() {
@@ -30,17 +32,22 @@ class WebhookClient {
                 "content", truncate(message),
                 "allowed_mentions", Map.of("parse", List.of()));
         try {
-            restClient.post()
+            webhookRestClient.post()
                     .uri(properties.url())
                     .contentType(MediaType.APPLICATION_JSON)
                     .body(body)
                     .retrieve()
                     .toBodilessEntity();
         } catch (Exception e) {
-            // 웹훅 주소가 곧 비밀 — 메시지에서 가리고 원인 체인을 끊는다
-            String reason = String.valueOf(e.getMessage()).replace(properties.url(), "***");
-            throw new NotifyException("웹훅 알림 실패: " + e.getClass().getSimpleName() + " " + reason, null);
+            // 웹훅 주소가 곧 비밀이다. Spring 오류 메시지는 주소를 바꿔 담아(쿼리 제거 등) 문자열 치환으로 가려지지 않으므로
+            // 메시지는 쓰지 않고 HTTP 상태나 원인 종류만 남긴다(HeartbeatAdapter와 같은 방식). 원인 체인도 끊는다
+            throw new NotifyException("웹훅 알림 실패: " + failureReason(e), null);
         }
+    }
+
+    private static String failureReason(Exception e) {
+        if (e instanceof RestClientResponseException response) return "HTTP " + response.getStatusCode().value();
+        return NestedExceptionUtils.getMostSpecificCause(e).getClass().getSimpleName();
     }
 
     // 글자(코드 포인트) 단위로 자른다 — 이모지 한가운데를 자르면 깨진 문자가 남는다

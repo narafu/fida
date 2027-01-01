@@ -72,7 +72,7 @@ playwright-server/    ← Node.js 사이드카 (Java로 이식 금지)
 - 실패 알림은 `TradingRunService` 한 곳에서만 보낸다(스케줄·재시도·수동 공통). 스케줄러·웹·파이프라인 단계·어댑터에 실패 알림을 추가하지 않는다
 - 실행은 한 번에 하나다: 진행 중에 또 실행하면 수동은 409(텔레그램 알림 없음), 07:00 실행은 실패로 알리고 07:20 재시도. 07:20 재시도는 그날의 마지막 자동 실행이라 거절하지 않고 앞 실행이 끝나기를 기다린다(최대 5분 — 배포 금지 창 07:45 안에 끝나도록). 겹치면 매매 알림이 중복되고 재시도 상태를 서로 덮어쓴다
 - Gemini 모델 `gemini-3.8-flash` (2026-12-13 보관 이미지 21건 재생 비교로 선택, `fable-review/findings/06`). 바꾸려면 같은 재생 비교를 다시 돌린 뒤
-- 기록은 텔레그램 매매 알림과 KISTA 두 곳뿐이다 (Google Sheets는 2026-12-19 사용자 결정으로 제거 — 되살리지 않는다)
+- 기록은 텔레그램 매매 알림과 KISTA 두 곳뿐이다 (Google Sheets는 2026-12-19 사용자 결정으로 제거 — 되살리지 않는다). `ALERT_WEBHOOK_URL`을 넣으면 같은 알림을 예비 Discord 웹훅에도 보낸다(텔레그램 계정 잠김 2027-01-01) — 기록이 아니라 알림 사본이고, 한 곳이라도 받으면 알림 성공이다
 - Spring Boot 4.2 + springdoc 3.x 조합 유지 — springdoc 메이저는 Boot 메이저와 맞춘다(2.x는 Boot 3 전용). Jackson 3(`tools.jackson`), 직접 만드는 매퍼는 `JsonMapper.builderWithJackson2Defaults()`로 기존 파싱 동작 유지
 - HTTP 어댑터 테스트는 RestClient를 Mockito로 스텁하지 않고 `MockRestServiceServer.bindTo(RestClient.builder())`로 실제 요청(URL·헤더·JSON)과 응답·오류 상태를 검증
 - 서브에이전트가 Java import를 고치며 BOM을 넣어 `compileJava`가 깨진 사례가 있다. 일괄 제거: `grep -rl $'\xef\xbb\xbf' src --include="*.java" | while read f; do sed -i '' '1s/^\xef\xbb\xbf//' "$f"; done`

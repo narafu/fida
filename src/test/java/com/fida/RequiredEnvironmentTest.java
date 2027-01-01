@@ -75,6 +75,7 @@ class RequiredEnvironmentTest {
     void to_string_masks_secrets() {
         var variables = new LinkedHashMap<>(REQUIRED);
         variables.put("HEARTBEAT_URL", "https://hc-ping.com/secret-uuid"); // 주소를 알면 누구나 핑을 보낼 수 있다
+        variables.put("ALERT_WEBHOOK_URL", "https://discord.com/api/webhooks/1/secret-token"); // 주소를 알면 누구나 글을 올릴 수 있다
 
         runnerWith(variables).run(context -> assertThat(context.getBeansWithAnnotation(ConfigurationProperties.class).values())
                 .filteredOn(bean -> bean.getClass().getPackageName().startsWith("com.fida"))

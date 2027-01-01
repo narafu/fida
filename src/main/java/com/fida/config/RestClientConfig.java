@@ -33,6 +33,13 @@ public class RestClientConfig {
         return withTimeouts(builder, Duration.ofSeconds(180));
     }
 
+    // 예비 알림 웹훅 전용 — 매매 알림이 KISTA 전송보다 먼저 나가므로, 응답 없는 웹훅이 공용 120초만큼 전송을 늦추지 않게
+    // 짧게 둔다(연결 10초 + 읽기 10초). 주입은 필드명 webhookRestClient로 이름 매칭
+    @Bean
+    public RestClient webhookRestClient(RestClient.Builder builder) {
+        return withTimeouts(builder, Duration.ofSeconds(10));
+    }
+
     // Boot 설정은 유지하고 타임아웃만 덮어쓴다. 자동 구성 Builder는 프로토타입이라 빈마다 새 인스턴스 — 다른 빈에 번지지 않는다
     private RestClient withTimeouts(RestClient.Builder builder, Duration readTimeout) {
         var settings = httpClientSettings.withTimeouts(CONNECT_TIMEOUT, readTimeout);

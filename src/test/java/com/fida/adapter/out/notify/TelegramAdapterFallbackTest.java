@@ -17,7 +17,6 @@ import org.springframework.web.client.RestClient;
 import java.time.LocalDate;
 import java.util.List;
 
-import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatCode;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.hamcrest.Matchers.containsString;
@@ -93,7 +92,7 @@ class TelegramAdapterFallbackTest {
     }
 
     @Test
-    @DisplayName("둘 다 실패하면 매매 알림 실패를 던지고, 웹훅 주소는 메시지에 남기지 않는다")
+    @DisplayName("둘 다 실패하면 두 원인을 한 메시지에 담아 매매 알림 실패를 던진다")
     void both_fail() {
         telegramResponds(withStatus(HttpStatus.FORBIDDEN));
         mockServer.expect(requestTo(WEBHOOK_URL))
@@ -102,10 +101,8 @@ class TelegramAdapterFallbackTest {
         assertThatThrownBy(() -> adapter.notify(record()))
                 .isInstanceOf(NotifyException.class)
                 .hasMessageContaining("텔레그램 알림 실패")
-                .satisfies(e -> {
-                    assertThat(e.getSuppressed()).hasSize(1);
-                    assertThat(e.getSuppressed()[0].getMessage()).contains("웹훅 알림 실패").doesNotContain("secret");
-                });
+                .hasMessageContaining("웹훅 알림 실패: HTTP 404")
+                .hasMessageNotContaining("secret");
         mockServer.verify();
     }
 
