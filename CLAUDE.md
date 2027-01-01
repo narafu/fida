@@ -66,7 +66,7 @@ playwright-server/    ← Node.js 사이드카 (Java로 이식 금지)
 
 - 서버 포트 **7070** (KISTA가 8080 사용). Dockerfile `EXPOSE`, compose healthcheck도 7070
 - 주문 API(`/api/**`)는 loopback 요청만 받는다(`LoopbackOnlyConfig`). 운영에서 여는 엔드포인트는 `/actuator/health`뿐이고 swagger·metrics는 `local` 프로필 전용이다
-- DB 없음 (JPA/DataSource 추가 금지), HTTP는 RestClient 전용 (RestTemplate·WebClient 금지 — RestTemplate은 Spring Framework 7.1에서 제거 예정). 빈은 `RestClientConfig`의 `restClient`(공용, read 120s)·`scraperRestClient`(스크래핑, read 180s)이고 필드명으로 골라 주입
+- DB 없음 (JPA/DataSource 추가 금지), HTTP는 RestClient 전용 (RestTemplate·WebClient 금지 — RestTemplate은 Spring Framework 7.1에서 제거 예정). 빈은 `RestClientConfig`의 `restClient`(공용, read 120s)·`scraperRestClient`(스크래핑, read 180s)·`webhookRestClient`(예비 웹훅, connect·read 10s)이고 필드명으로 골라 주입
 - 스케줄 화~토 07:00 KST (`cron = "0 0 7 * * TUE-SAT"`, 변경 금지). 정식 실행 경로는 OCI 상시 서버의 `FandingScheduler`
 - KISTA 전송 실패도 실행 실패다 — `KistaException`으로 전파해 07:20 재시도를 탄다 (삼키면 재시도가 돌지 않아 그날 주문이 빠진다, 2026-12 수정). OCR 결과 검증 실패(`OcrValidationException`)는 OCR 직후 매매 알림·KISTA 전송을 모두 막고(일부만 반영된 상태를 남기지 않음), KISTA 실패와 구분하되 똑같이 재시도를 탄다
 - 실패 알림은 `TradingRunService` 한 곳에서만 보낸다(스케줄·재시도·수동 공통). 스케줄러·웹·파이프라인 단계·어댑터에 실패 알림을 추가하지 않는다

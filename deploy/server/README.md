@@ -9,7 +9,7 @@
 | `images` | role별 이미지 repo |
 | `caddy/fida.caddy` | 도메인 라우팅. `/actuator/health`만 공개, 나머지 404 |
 
-배포 금지 창(화~토 06:55~07:45 KST)은 kista-infra `deploy/app-policy`의 fida `deploy_window` 줄이 정하고 infra가 배포 직전에 검사한다. 07:00 스케줄이나 07:20 재시도 시각·소요가 바뀌면 그 줄도 함께 고친다. 끝 07:45는 07:20 재시도가 앞 실행을 기다리는 최대 5분(`TradingRunService.RETRY_WAIT`)과 최악 소요 약 15분(스크래핑 180초 + Gemini 3회×120초 + 재시도 대기 2회×60초 + KISTA·텔레그램 각 120초)에 여유 5분을 더한 값이다. 예비 웹훅(`ALERT_WEBHOOK_URL`)을 켜면 알림마다 최대 20초(연결 10초 + 읽기 10초)가 더해진다 — 한 실행에 알림 두 번이라 40초로, 여유 5분 안이다.
+배포 금지 창(화~토 06:55~07:45 KST)은 kista-infra `deploy/app-policy`의 fida `deploy_window` 줄이 정하고 infra가 배포 직전에 검사한다. 07:00 스케줄이나 07:20 재시도 시각·소요가 바뀌면 그 줄도 함께 고친다. 끝 07:45는 07:20 재시도가 앞 실행을 기다리는 최대 5분(`TradingRunService.RETRY_WAIT`)과 최악 소요 약 15분(스크래핑 180초 + Gemini 3회×120초 + 재시도 대기 2회×60초 + KISTA·텔레그램 각 120초)에 여유 5분을 더한 값이다. 예비 웹훅(`ALERT_WEBHOOK_URL`)을 켜면 알림마다 최대 20초(연결 10초 + 읽기 10초)가 더해진다 — KISTA 전송 전 알림(OCR 경고, 매매 알림)이 최대 두 번이라 전송은 최대 40초 늦어진다. 전송 뒤 알림까지 더해도 여유 5분 안이다.
 
 네트워크: fida는 `shared_net`(Caddy)과 `browser_net`(playwright 전용), playwright-server는 `browser_net`만. 둘 다 `data_net`(postgres/redis)에는 들어가지 않는다.
 
