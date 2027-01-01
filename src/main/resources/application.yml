@@ -61,6 +61,10 @@ telegram:
   bot-token: ${TELEGRAM_BOT_TOKEN:}
   chat-id: ${TELEGRAM_CHAT_ID:}
 
+# 예비 알림 웹훅(Discord 형식) — 비어 있으면 텔레그램만 보낸다
+alert-webhook:
+  url: ${ALERT_WEBHOOK_URL:}
+
 logging:
   level:
     root: INFO

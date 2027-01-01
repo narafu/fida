@@ -43,7 +43,9 @@ class TelegramAdapterTest {
     void setUp() {
         var builder = RestClient.builder();
         mockServer = MockRestServiceServer.bindTo(builder).build();
-        adapter = new TelegramAdapter(new TelegramClient(builder.build(), new TelegramProperties(BOT_TOKEN, CHAT_ID)));
+        var restClient = builder.build();
+        adapter = new TelegramAdapter(new TelegramClient(restClient, new TelegramProperties(BOT_TOKEN, CHAT_ID)),
+                new WebhookClient(restClient, new WebhookProperties(""))); // 예비 웹훅 없음 — 텔레그램만
     }
 
     private TradingRecord recordWith(ParsedOrder order) {

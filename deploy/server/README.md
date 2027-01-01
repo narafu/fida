@@ -36,6 +36,7 @@ FANDING_PASSWORD=
 
 TELEGRAM_BOT_TOKEN=
 TELEGRAM_CHAT_ID=
+ALERT_WEBHOOK_URL=             # 선택 — 예비 알림 Discord 웹훅. 비어 있으면 텔레그램만
 INTERNAL_API_TOKEN=
 
 KISTA_URL=http://caddy:8080   # kista-infra Caddy 내부 리스너 (2026-11-17 전환, shared_net 경유)
